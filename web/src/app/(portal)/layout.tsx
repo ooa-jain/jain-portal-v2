@@ -44,13 +44,18 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
   workspace.items.push({ href: "/documents", label: "Document Library", icon: "documents", badge: docBadge });
   workspace.items.push({ href: "/profile", label: "Profile & Password", icon: "profile" });
 
+  // Faculty responses waiting for this HOD's approval.
+  const awaitingReview =
+    !user.isFaculty && !user.isAdmin && user.department
+      ? await collections.facultySubmissions().countDocuments({ dept: user.department, hod_review_status: "pending" })
+      : 0;
   const reports: NavGroup = user.isFaculty
     ? { title: "Reports", items: [] }
     : {
         title: "Reports",
         items: [
           { href: "/analytics", label: "Analysis", icon: "analytics" },
-          { href: "/analysis", label: "Faculty Responses", icon: "analysis" },
+          { href: "/analysis", label: "Faculty Responses", icon: "analysis", badge: awaitingReview },
           { href: "/iea-analysis", label: "IEA Analysis", icon: "ieaAnalysis", hidden: true },
         ],
       };

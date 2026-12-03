@@ -29,14 +29,21 @@ const facultySchema = z.object({
       z.object({
         courseName: z.string().trim().min(1).max(300),
         courseCode: z.string().trim().min(1).max(60),
-        program: text(200),
+        // The programme the course is taught in, which may belong to another department.
+        program: z.string().trim().min(1).max(200),
         yearSem: text(60),
         noOfStudents: text(20),
+        // Every course keeps its own answers.
+        checklist: z.record(z.string(), z.object({ status: text(10), remark: text(2000) })).default({}),
+        attachments: z
+          .array(z.object({ name: text(300), url: z.string().trim().regex(/^\/static\/uploads\/[A-Za-z0-9_./-]+$/).max(500) }))
+          .max(20)
+          .default([]),
+        remarks: text(2000),
       }),
     )
     .min(1)
     .max(20),
-  checklist: z.record(z.string(), z.object({ status: text(10), remark: text(2000) })),
 });
 
 export type FacultyPayload = z.input<typeof facultySchema>;
@@ -47,7 +54,7 @@ export async function submitFacultyChecklist(
 ): Promise<ActionResult<{ saved: number; autoTicked: number }>> {
   const parsed = facultySchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Enter your name, a valid email, and a name and code for every course." };
+    return { ok: false, error: "Enter a name, code and programme for every course." };
   }
   const data = parsed.data;
   // Signed in: the response is filed under the account, whatever the form says.
@@ -61,14 +68,15 @@ export async function submitFacultyChecklist(
 
   const parent = await getSubmissionByToken(data.shareToken);
   if (!parent) return { ok: false, error: "This link is no longer valid. Ask your HOD for a new one." };
-  if (signedIn && !signedIn.isAdmin && signedIn.department !== parent.identity.dept) {
+  // Faculty may teach in another department's programme, so any faculty account can answer a link it
+  // was given; the response goes to that department's HOD. Other HODs cannot file into it.
+  if (!signedIn.isAdmin && !signedIn.isFaculty && signedIn.department !== parent.identity.dept) {
     return { ok: false, error: `This checklist is for ${parent.identity.dept}. Your account belongs to ${signedIn.department || "no department"}.` };
   }
+  const codes = data.courses.map((c) => c.courseCode.toUpperCase());
+  if (new Set(codes).size !== codes.length) return { ok: false, error: "Each course code can appear only once." };
 
-  const checklist: Record<string, { status: string; remark: string }> = {};
-  for (const item of facultySectionsFor(parent.form_type).flatMap((s) => s.items)) {
-    checklist[item.id] = data.checklist[item.id] ?? { status: "", remark: "" };
-  }
+  const itemIds = facultySectionsFor(parent.form_type).flatMap((s) => s.items.map((i) => i.id));
 
   const faculty = collections.facultySubmissions();
   const { documentsForCourse } = await import("@/lib/documents");
@@ -76,7 +84,8 @@ export async function submitFacultyChecklist(
   const autoTicked: string[] = [];
   for (const course of data.courses) {
     // Documents already in the library answer their checklist items, so nothing is uploaded twice.
-    const courseChecklist = structuredClone(checklist);
+    const courseChecklist: Record<string, { status: string; remark: string }> = {};
+    for (const id of itemIds) courseChecklist[id] = course.checklist[id] ?? { status: "", remark: "" };
     const onFile = await documentsForCourse(parent.identity.dept, course.courseCode, parent.identity.semester);
     for (const libraryDoc of onFile) {
       for (const itemId of docType(libraryDoc.doc_type)?.answers ?? []) {
@@ -105,6 +114,9 @@ export async function submitFacultyChecklist(
       year_sem: course.yearSem,
       no_of_students: course.noOfStudents,
       checklist: courseChecklist,
+      attachments: course.attachments,
+      course_remarks: course.remarks,
+      faculty_dept: signedIn.department && signedIn.department !== parent.identity.dept ? signedIn.department : "",
       hod_remarks: "",
       hod_review_status: "pending",
       timestamp: nowStamp(),
@@ -159,9 +171,12 @@ async function loadFacultyForUser(facultyId: string) {
 
 export async function reviewFaculty(
   facultyId: string,
-  status: "pending" | "reviewed" | "needs_changes",
+  decision: "pending" | "approved" | "reviewed" | "needs_changes",
   remarks: string,
 ): Promise<ActionResult> {
+  // "reviewed" is the older name for approved.
+  const status = decision === "reviewed" ? "approved" : decision;
+  if (status === "needs_changes" && !remarks.trim()) return { ok: false, error: "Say what needs to change, so the faculty member can fix it." };
   const ctx = await loadFacultyForUser(facultyId);
   if (!ctx.ok) return { ok: false, error: ctx.error };
   if (!canViewSubmission(ctx.user, ctx.parent)) return { ok: false, error: "You cannot review this response." };
@@ -173,6 +188,7 @@ export async function reviewFaculty(
         hod_remarks: remarks.trim().slice(0, 4000),
         hod_review_status: status,
         reviewed_at: nowStamp(),
+        reviewed_by: ctx.user.name || ctx.user.email,
       },
     },
   );
@@ -185,9 +201,9 @@ export async function reviewFaculty(
       const label = MODULES[ctx.parent.form_type].label;
       await sendEmail(
         to,
-        status === "reviewed" ? `Reviewed: your ${label} checklist` : `Changes needed: your ${label} checklist`,
+        status === "approved" ? `Approved: your ${label} checklist for ${String(doc?.course_code ?? "")}` : `Changes needed: your ${label} checklist`,
         `<p>Dear ${esc(String(doc?.faculty_name ?? "") || "Faculty")},</p>
-         <p>${esc(ctx.user.name || "Your HOD")} has ${status === "reviewed" ? "reviewed" : "asked for changes to"} your faculty ${esc(label)}
+         <p>${esc(ctx.user.name || "Your HOD")} has ${status === "approved" ? "approved" : "asked for changes to"} your faculty ${esc(label)}
          checklist for <strong>${esc(String(doc?.course_code ?? ""))}</strong>.</p>
          ${remarks.trim() ? `<p><strong>Remarks:</strong> ${esc(remarks.trim())}</p>` : ""}
          ${status === "needs_changes" && ctx.parent.share_token ? `<p>Open the same checklist link to update your answers: <a href="${await publicBaseUrl()}/faculty-form/${ctx.parent.share_token}">open checklist</a>.</p>` : ""}`,

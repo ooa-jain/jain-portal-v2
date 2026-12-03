@@ -82,7 +82,15 @@ export function moduleFromLabel(label: string): ModuleMeta | null {
   return null;
 }
 
-export const CAMPUSES = ["Bangalore", "Kochi", "ODL", "Online"];
+/**
+ * Campuses offered in the forms until the office edits the list in Settings.
+ * Each Bengaluru campus is listed on its own; "Bangalore" is kept only so older
+ * submissions that used it still read and filter correctly.
+ */
+export const DEFAULT_CAMPUSES = ["Bengaluru – Jayanagar", "Bengaluru – JC Road", "Bengaluru – Lalbagh Road", "Kochi", "Online", "ODL"];
+export const LEGACY_CAMPUSES = ["Bangalore"];
+/** @deprecated use settings.campuses; kept for code that has no settings at hand. */
+export const CAMPUSES = [...DEFAULT_CAMPUSES, ...LEGACY_CAMPUSES];
 
 export const DEFAULT_YEARS = ["2024-25", "2025-26", "2026-27", "2027-28"];
 export const DEFAULT_SEMESTERS = ["Even", "Odd"];

@@ -5,6 +5,7 @@ import { canEditSubmission, canViewSubmission, getSubmission, listFacultySubmiss
 import { FREE_EDIT_LIMIT } from "@/lib/constants";
 import { env } from "@/lib/env";
 import { SubmissionWizard } from "@/components/submission-wizard";
+import { semesterChoices } from "@/lib/semester";
 
 export function generateStaticParams() {
   return [{ module: "readiness", id: [] }, { module: "closure", id: [] }];
@@ -51,8 +52,8 @@ export default async function FormPage({ params, searchParams }: PageProps<"/[mo
       canEdit={owns && lockReason === null}
       lockReason={lockReason}
       isAdmin={user.isAdmin}
-      years={settings.enabled_years}
-      semesters={settings.enabled_semesters}
+      semesterChoices={semesterChoices(settings.enabled_years, settings.enabled_semesters)}
+      campuses={settings.campuses}
       defaults={{ name: user.name, email: user.email, department: user.department }}
       mailEnabled={env.mail !== null}
       initialStep={Number.isInteger(stepParam) ? stepParam - 1 : 0}

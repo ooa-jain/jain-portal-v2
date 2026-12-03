@@ -36,13 +36,14 @@ const settingsSchema = z.object({
   iea_deadline: deadline,
   enabled_years: z.array(z.string().regex(/^\d{4}-\d{2}$/)).min(1).max(20),
   enabled_semesters: z.array(z.enum(["Even", "Odd"])).min(1),
+  campuses: z.array(z.string().trim().min(2).max(80)).min(1).max(40),
 });
 
 export async function saveSettings(input: z.input<typeof settingsSchema>): Promise<ActionResult> {
   if (!(await admin())) return DENIED;
   const parsed = settingsSchema.safeParse(input);
   if (!parsed.success) {
-    return { ok: false, error: "Keep at least one academic year (format 2026-27) and one semester, and check the deadline dates." };
+    return { ok: false, error: "Keep at least one academic year (format 2026-27), one semester and one campus, and check the deadline dates." };
   }
   const previous = await getSettings();
   await collections.settings().updateOne({ _id: "global" }, { $set: parsed.data }, { upsert: true });

@@ -21,8 +21,9 @@ export default async function SignedInChecklistPage({ params }: PageProps<"/chec
       </Notice>
     );
   }
-  // A link belongs to one department: accounts from other departments cannot open it.
-  if (!user.isAdmin && user.department !== parent.identity.dept) {
+  // A link belongs to one department. Faculty may teach in another department's programme, so a faculty
+  // account can answer any link it was given (it sees only its own response); other HODs cannot open it.
+  if (!user.isAdmin && !user.isFaculty && user.department !== parent.identity.dept) {
     return (
       <Notice tone="danger" title="This checklist is for another department">
         This link was shared by {parent.identity.dept}. Your account belongs to {user.department || "no department"}, so you cannot open it.{" "}
@@ -32,7 +33,7 @@ export default async function SignedInChecklistPage({ params }: PageProps<"/chec
   }
   const prefills = await facultyPrefills(user.email, parent);
   return (
-    <div className="mx-auto w-full max-w-3xl">
+    <div className={parent.form_type === "closure" ? "w-full" : "mx-auto w-full max-w-3xl"}>
       <FacultyChecklistView parent={parent} token={token} account={{ name: user.name, email: user.email }} prefills={prefills} />
     </div>
   );

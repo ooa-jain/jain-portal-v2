@@ -3,6 +3,7 @@
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Select } from "@/components/ui/input";
 import { DEPARTMENTS } from "@/lib/constants";
+import { semesterLabel } from "@/lib/semester";
 
 function useSetParam() {
   const router = useRouter();
@@ -20,7 +21,7 @@ export function SemesterPicker({ value, semesters }: { value: string; semesters:
   const set = useSetParam();
   return (
     <Select aria-label="Semester" className="w-auto bg-card" value={value} onChange={(e) => set("semester", e.target.value)}>
-      {semesters.map((s) => <option key={s}>{s}</option>)}
+      {semesters.map((s) => <option key={s} value={s}>{semesterLabel(s)}</option>)}
     </Select>
   );
 }

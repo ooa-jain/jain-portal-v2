@@ -3,6 +3,7 @@ import { cache } from "react";
 import { ObjectId, type Document, type Filter } from "mongodb";
 import { collections } from "./db";
 import {
+  DEFAULT_CAMPUSES,
   DEFAULT_SEMESTERS,
   DEFAULT_YEARS,
   HOD_CLOSURE_SECTIONS,
@@ -40,6 +41,7 @@ export const getSettings = cache(async (): Promise<GlobalSettings> => {
     iea_deadline: str(doc.iea_deadline),
     enabled_years: list(doc.enabled_years, DEFAULT_YEARS),
     enabled_semesters: list(doc.enabled_semesters, DEFAULT_SEMESTERS),
+    campuses: list(doc.campuses, DEFAULT_CAMPUSES),
     admin_emails: list(doc.admin_emails, []).map((e) => e.toLowerCase()),
   };
 });
@@ -63,6 +65,7 @@ function normalizeIdentity(raw: unknown): Identity {
     acYear: str(i.acYear) || str(i.ac_year),
     subDate: str(i.subDate) || str(i.date),
     hodDeadline: str(i.hodDeadline),
+    programme: str(i.programme),
   };
 }
 
@@ -138,10 +141,16 @@ export function normalizeFaculty(doc: Document): FacultySubmission {
     year_sem: str(doc.year_sem),
     no_of_students: str(doc.no_of_students),
     checklist: normalizeChecklist(doc.checklist),
+    attachments: Array.isArray(doc.attachments)
+      ? doc.attachments.map((a: Record<string, unknown>) => ({ name: str(a?.name), url: str(a?.url) })).filter((a: { url: string }) => a.url)
+      : [],
+    course_remarks: str(doc.course_remarks),
+    faculty_dept: str(doc.faculty_dept),
     hod_remarks: str(doc.hod_remarks),
     hod_review_status: str(doc.hod_review_status) || "pending",
     timestamp: str(doc.timestamp),
     reviewed_at: str(doc.reviewed_at) || undefined,
+    reviewed_by: str(doc.reviewed_by) || undefined,
   };
 }
 

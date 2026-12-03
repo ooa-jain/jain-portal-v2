@@ -5,16 +5,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { collections } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { canEditSubmission, getSubmission, toObjectId } from "@/lib/data";
-import { CAMPUSES, DEMO_DEPARTMENT, DEPARTMENTS, FREE_EDIT_LIMIT, HOD_CLOSURE_SECTIONS, HOD_SECTIONS } from "@/lib/constants";
+import { canEditSubmission, getSettings, getSubmission, toObjectId } from "@/lib/data";
+import { LEGACY_CAMPUSES, DEMO_DEPARTMENT, DEPARTMENTS, FREE_EDIT_LIMIT, HOD_CLOSURE_SECTIONS, HOD_SECTIONS } from "@/lib/constants";
 import { writeBlockedReason } from "@/lib/access";
 import type { ActionResult } from "@/lib/types";
 import { nowStamp } from "@/lib/utils";
+import { acYearOf } from "@/lib/semester";
 
 const text = (max: number) => z.string().trim().max(max).default("");
 
 const identitySchema = z.object({
-  campus: text(40),
+  campus: text(80),
   dept: text(200),
   hodName: text(200),
   hodEmail: text(200),
@@ -22,6 +23,7 @@ const identitySchema = z.object({
   acYear: text(20),
   subDate: text(20),
   hodDeadline: text(20),
+  programme: text(200),
 });
 
 const payloadSchema = z.object({
@@ -48,6 +50,9 @@ export async function saveSubmission(
   const data = parsed.data;
   // Non-admins with a department always file for that department, whatever the form says.
   if (!user.isAdmin && user.department) data.identity.dept = user.department;
+  // The academic year is always the semester's own ("Odd 2026-27" -> "2026-27").
+  data.identity.acYear = acYearOf(data.identity.semester) || data.identity.acYear;
+  const settings = await getSettings();
 
   const blocked = await writeBlockedReason(user, data.form_type);
   if (blocked) return { ok: false, error: blocked };
@@ -55,10 +60,10 @@ export async function saveSubmission(
   // A final submission needs the identifying details; a draft can be partial.
   if (!data.draft) {
     const i = data.identity;
-    if (!CAMPUSES.includes(i.campus)) return { ok: false, error: "Select a campus." };
+    if (![...settings.campuses, ...LEGACY_CAMPUSES].includes(i.campus)) return { ok: false, error: "Select a campus." };
     if (!DEPARTMENTS.includes(i.dept) && !(user.isDemo && i.dept === DEMO_DEPARTMENT)) return { ok: false, error: "Select a department." };
     if (!i.hodName || !i.hodEmail) return { ok: false, error: "Enter the HOD name and email." };
-    if (!i.semester || !i.acYear) return { ok: false, error: "Select the semester and academic year." };
+    if (!i.semester) return { ok: false, error: "Select the semester." };
   }
 
   // Keep only known item ids so stray keys can never be written.

@@ -19,7 +19,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { EmptyRow, Notice } from "@/components/ui/page";
 import { Switch } from "@/components/ui/switch";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { DEPARTMENTS, IEA_SCHOOLS, IEA_YEARS, MODULES, MODULE_KEYS, FORM_MODULE_KEYS, CAMPUSES } from "@/lib/constants";
+import { DEPARTMENTS, IEA_SCHOOLS, IEA_YEARS, MODULES, MODULE_KEYS, FORM_MODULE_KEYS } from "@/lib/constants";
 import type { AccessRequest, ActionResult, GlobalSettings, IeaSubmission, PortalNotification, PortalUser, Submission } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils";
 
@@ -56,8 +56,10 @@ export function SubmissionsAdmin({
   page,
   pageSize,
   initial,
+  campuses,
 }: {
   submissions: Submission[];
+  campuses: string[];
   total: number;
   page: number;
   pageSize: number;
@@ -70,7 +72,6 @@ export function SubmissionsAdmin({
   const [campus, setCampus] = useState(initial.campus);
   const { pending, run } = useAction();
   const [searching, startSearch] = useTransition();
-  const campuses = CAMPUSES;
   const filtered = submissions;
   const pages = Math.max(1, Math.ceil(total / pageSize));
 
@@ -763,8 +764,17 @@ export function SettingsAdmin({ settings }: { settings: GlobalSettings }) {
     iea_deadline: settings.iea_deadline,
     enabled_years: settings.enabled_years,
     enabled_semesters: settings.enabled_semesters,
+    campuses: settings.campuses,
   });
   const [newYear, setNewYear] = useState("");
+  const [newCampus, setNewCampus] = useState("");
+
+  function addCampus() {
+    const campus = newCampus.trim();
+    if (campus.length < 2) return void toast.error("Type the campus name.");
+    if (!form.campuses.some((c) => c.toLowerCase() === campus.toLowerCase())) setForm({ ...form, campuses: [...form.campuses, campus] });
+    setNewCampus("");
+  }
   const { pending, run } = useAction();
 
   function addYear() {
@@ -809,7 +819,10 @@ export function SettingsAdmin({ settings }: { settings: GlobalSettings }) {
       <Card>
         <CardHeader>
           <CardTitle>Semesters offered in forms</CardTitle>
-          <CardDescription>These fill the Semester and Academic year lists on the readiness and closure forms.</CardDescription>
+          <CardDescription>
+            Forms offer each semester with its dates, e.g. &ldquo;Odd semester, AY 2026–27 (July–December 2026)&rdquo;, and fill in the
+            academic year from it. Only the current academic year and the one before it are offered, out of the years listed here.
+          </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-5 md:grid-cols-2">
           <div>
@@ -846,6 +859,32 @@ export function SettingsAdmin({ settings }: { settings: GlobalSettings }) {
                 </label>
               ))}
             </div>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Campuses</CardTitle>
+          <CardDescription>The Campus list on the readiness and closure forms. List each Bengaluru campus on its own.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="flex flex-wrap gap-1.5">
+            {form.campuses.map((campus) => (
+              <li key={campus} className="inline-flex items-center gap-1 rounded-sm border bg-secondary py-0.5 pl-2 pr-1 text-[13px] font-medium text-primary">
+                {campus}
+                <button type="button" aria-label={`Remove ${campus}`} className="rounded-sm p-0.5 hover:bg-primary/10"
+                  onClick={() => setForm({ ...form, campuses: form.campuses.filter((c) => c !== campus) })}>
+                  <X className="size-3.5" />
+                </button>
+              </li>
+            ))}
+          </ul>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Input aria-label="Add campus" placeholder="Bengaluru – Global Campus" className="w-72 max-w-full" value={newCampus}
+              onChange={(e) => setNewCampus(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); addCampus(); } }} />
+            <Button type="button" variant="secondary" onClick={addCampus}><Plus />Add campus</Button>
           </div>
         </CardContent>
       </Card>

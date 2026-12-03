@@ -26,6 +26,7 @@ const INDEXES: [() => ReturnType<typeof collections.users>, IndexDescription[]][
     { key: { timestamp: -1 }, name: "newest" },
   ]],
   [collections.facultySubmissions, [
+    { key: { dept: 1, hod_review_status: 1, timestamp: -1 }, name: "dept_review" },
     { key: { parent_submission_id: 1, faculty_email: 1, course_code: 1 }, name: "one_per_course" },
     { key: { faculty_email: 1, timestamp: -1 }, name: "by_faculty" },
     { key: { dept: 1, timestamp: -1 }, name: "by_dept" },

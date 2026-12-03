@@ -93,8 +93,8 @@ export async function FacultyChecklists({ user, limit }: { user: CurrentUser; li
                     {courses.join(", ")} · {formatDateTime(first.timestamp)}{first.hod_name ? ` · HOD ${first.hod_name}` : ""}
                   </span>
                 </span>
-                {first.hod_review_status === "reviewed" ? (
-                  <Badge variant="success"><Check className="size-3" /> Reviewed</Badge>
+                {first.hod_review_status === "reviewed" || first.hod_review_status === "approved" ? (
+                  <Badge variant="success"><Check className="size-3" /> Approved</Badge>
                 ) : first.hod_review_status === "needs_changes" ? (
                   <Badge variant="destructive">Needs changes</Badge>
                 ) : (

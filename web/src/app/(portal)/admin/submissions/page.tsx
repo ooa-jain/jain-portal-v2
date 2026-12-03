@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import type { Document, Filter } from "mongodb";
 import { Download } from "lucide-react";
-import { listSubmissionsPage } from "@/lib/data";
-import { CAMPUSES, FORM_MODULE_KEYS } from "@/lib/constants";
+import { getSettings, listSubmissionsPage } from "@/lib/data";
+import { FORM_MODULE_KEYS, LEGACY_CAMPUSES } from "@/lib/constants";
 import { Button } from "@/components/ui/button";
 import { PageHeader } from "@/components/ui/page";
 import { SubmissionsAdmin } from "../admin-client";
@@ -19,7 +19,8 @@ export default async function AdminSubmissionsPage({ searchParams }: PageProps<"
   const q = one("q").trim().slice(0, 100);
   const moduleKey = FORM_MODULE_KEYS.includes(one("module") as never) ? one("module") : "";
   const status = ["final", "draft"].includes(one("status")) ? one("status") : "";
-  const campus = CAMPUSES.includes(one("campus")) ? one("campus") : "";
+  const campuses = [...(await getSettings()).campuses, ...LEGACY_CAMPUSES];
+  const campus = campuses.includes(one("campus")) ? one("campus") : "";
   const page = Math.max(1, Math.min(100000, Number(one("page")) || 1));
 
   const filter: Filter<Document> = { form_type: moduleKey || { $in: FORM_MODULE_KEYS } };
@@ -50,6 +51,7 @@ export default async function AdminSubmissionsPage({ searchParams }: PageProps<"
         page={page}
         pageSize={PAGE_SIZE}
         initial={{ q, module: moduleKey, status, campus }}
+        campuses={campuses}
       />
     </>
   );

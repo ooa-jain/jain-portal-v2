@@ -127,7 +127,7 @@ export async function buildWorkbook(submissions: SubmissionWithFaculty[]): Promi
   const fac = wb.addWorksheet("Faculty Submissions");
   const facHeads = [
     "Form Type", "Department", "Campus", "Semester", "Faculty Name", "Faculty Email", "Course", "Code",
-    "Program", "Year/Sem", "Students", "HOD Remarks", "Review Status",
+    "Program", "Year/Sem", "Students", "Faculty's Own Dept", "Course Remarks", "Documents", "HOD Remarks", "Review Status", "Reviewed By",
   ];
   titleRow(fac, "Faculty Submissions (via Shared Link)", facHeads.length);
   headerRow(fac, 2, facHeads);
@@ -136,11 +136,13 @@ export async function buildWorkbook(submissions: SubmissionWithFaculty[]): Promi
     for (const f of s.faculty) {
       dataRow(fac, r++, [
         f.form_type, f.dept, f.campus, f.semester, f.faculty_name, f.faculty_email, f.course_name,
-        f.course_code, f.program, f.year_sem, f.no_of_students, f.hod_remarks, f.hod_review_status,
+        f.course_code, f.program, f.year_sem, f.no_of_students, f.faculty_dept || f.dept, f.course_remarks,
+        f.attachments.map((a) => a.name || a.url).join("; "), f.hod_remarks,
+        f.hod_review_status === "reviewed" ? "approved" : f.hod_review_status, f.reviewed_by ?? "",
       ]);
     }
   }
-  widths(fac, [12, 30, 12, 16, 22, 28, 26, 12, 18, 12, 10, 30, 14]);
+  widths(fac, [12, 30, 12, 16, 22, 28, 26, 12, 18, 12, 10, 26, 30, 30, 30, 14, 20]);
 
   // 3. Faculty checklist, item by item
   const detail = wb.addWorksheet("Faculty Checklist Detail");

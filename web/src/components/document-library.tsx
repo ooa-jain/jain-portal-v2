@@ -18,6 +18,7 @@ import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
 import { DOC_EXTENSIONS, DOC_TYPES, docType } from "@/lib/constants";
 import type { LibraryDocument } from "@/lib/types";
 import { cn, formatDateTime } from "@/lib/utils";
+import { semesterLabel } from "@/lib/semester";
 
 type Me = { email: string; isAdmin: boolean; isFaculty: boolean; department: string };
 type Course = { programme: string; course_code: string; course_name: string };
@@ -182,7 +183,7 @@ function UploadDialog({
               </Field>
               <Field label="Semester" required>
                 <Select value={form.semester} onChange={(e) => setForm({ ...form, semester: e.target.value })}>
-                  {semesters.map((s) => <option key={s}>{s}</option>)}
+                  {semesters.map((s) => <option key={s} value={s}>{semesterLabel(s)}</option>)}
                 </Select>
               </Field>
               <div className="sm:col-span-2">
@@ -491,7 +492,7 @@ export function DocumentLibrary({
             }}
           >
             <option value="">All semesters</option>
-            {semesters.map((s) => <option key={s}>{s}</option>)}
+            {semesters.map((s) => <option key={s} value={s}>{semesterLabel(s)}</option>)}
           </Select>
           {loadingSemester && <Loader2 aria-label="Loading semester" className="size-4 animate-spin text-muted-foreground" />}
           <Select aria-label="Phase" className="w-auto" value={phase} onChange={(e) => setPhase(e.target.value as typeof phase)}>

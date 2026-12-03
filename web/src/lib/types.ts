@@ -13,6 +13,8 @@ export type Identity = {
   acYear: string;
   subDate: string;
   hodDeadline: string;
+  /** Optional: the one programme this submission covers ("" = the whole department). */
+  programme: string;
 };
 
 export type ChecklistAnswer = { status: string; remark: string };
@@ -53,11 +55,20 @@ export type FacultySubmission = {
   year_sem: string;
   no_of_students: string;
   checklist: Checklist;
+  /** Documents attached to this course (closure). */
+  attachments: Attachment[];
+  /** The faculty member's own remarks on this course. */
+  course_remarks: string;
+  /** The faculty member's home department, when it differs from the link's. */
+  faculty_dept: string;
   hod_remarks: string;
   hod_review_status: string;
   timestamp: string;
   reviewed_at?: string;
+  reviewed_by?: string;
 };
+
+export type Attachment = { name: string; url: string };
 
 export type EditRequest = { status: "pending" | "approved"; comment: string; timestamp: string };
 
@@ -71,6 +82,8 @@ export type GlobalSettings = {
   iea_deadline: string;
   enabled_years: string[];
   enabled_semesters: string[];
+  /** Campus names offered in the forms, edited in Settings. */
+  campuses: string[];
   admin_emails: string[];
 };
 

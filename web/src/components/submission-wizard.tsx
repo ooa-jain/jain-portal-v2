@@ -16,7 +16,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/page";
 import {
-  CAMPUSES,
   DEPARTMENTS,
   HOD_CLOSURE_SECTIONS,
   HOD_SECTIONS,
@@ -27,6 +26,7 @@ import {
 } from "@/lib/constants";
 import type { Checklist, FacultySubmission, Report, Submission } from "@/lib/types";
 import { cn } from "@/lib/utils";
+import { acYearOf, semesterLabel } from "@/lib/semester";
 
 type IdentityFields = {
   campus: string;
@@ -37,6 +37,7 @@ type IdentityFields = {
   acYear: string;
   subDate: string;
   hodDeadline: string;
+  programme: string;
 };
 
 export type WizardProps = {
@@ -44,8 +45,10 @@ export type WizardProps = {
   submission: Submission | null;
   faculty: FacultySubmission[];
   canEdit: boolean;
-  years: string[];
-  semesters: string[];
+  /** Semesters this form offers, newest first, e.g. "Odd 2026-27" (worked out on the server). */
+  semesterChoices: string[];
+  /** Campus names from Settings. */
+  campuses: string[];
   defaults: { name: string; email: string; department: string };
   mailEnabled: boolean;
   initialStep?: number;
@@ -65,7 +68,7 @@ function today() {
 }
 
 export function SubmissionWizard(props: WizardProps) {
-  const { module, submission, faculty, canEdit, years, semesters, defaults, mailEnabled, initialStep = 0, lockReason = null, isAdmin = false } = props;
+  const { module, submission, faculty, canEdit, semesterChoices, campuses, defaults, mailEnabled, initialStep = 0, lockReason = null, isAdmin = false } = props;
   const router = useRouter();
   const meta = MODULES[module];
   const steps = [
@@ -88,25 +91,26 @@ export function SubmissionWizard(props: WizardProps) {
     acYear: submission?.identity.acYear ?? "",
     subDate: submission?.identity.subDate ?? today(),
     hodDeadline: submission?.identity.hodDeadline ?? "",
+    programme: submission?.identity.programme ?? "",
   }));
   const [checklist, setChecklist] = useState<Checklist>(submission?.hodChecklist ?? {});
   const [report, setReport] = useState<Report>(() => ({ ...emptyReport(), ...(submission?.hodReport ?? {}) }));
   const [dirty, setDirty] = useState(false);
   const [saving, startSaving] = useTransition();
 
-  const semesterOptions = useMemo(() => {
-    const options = years.flatMap((year) => semesters.map((sem) => `${sem} ${year}`));
-    // Keep a stored value selectable even if admin has since disabled that year.
-    if (identity.semester && !options.includes(identity.semester)) options.unshift(identity.semester);
-    return options;
-  }, [years, semesters, identity.semester]);
-  const yearOptions = useMemo(
-    () => (identity.acYear && !years.includes(identity.acYear) ? [identity.acYear, ...years] : years),
-    [years, identity.acYear],
+  // Keep a stored value selectable even if the office has since stopped offering it.
+  const semesterOptions = useMemo(
+    () => (identity.semester && !semesterChoices.includes(identity.semester) ? [identity.semester, ...semesterChoices] : semesterChoices),
+    [semesterChoices, identity.semester],
+  );
+  const campusOptions = useMemo(
+    () => (identity.campus && !campuses.includes(identity.campus) ? [identity.campus, ...campuses] : campuses),
+    [campuses, identity.campus],
   );
 
   const setField = (key: keyof IdentityFields, value: string) => {
-    setIdentity((prev) => ({ ...prev, [key]: value }));
+    // The academic year always follows from the semester, so the two can never disagree.
+    setIdentity((prev) => (key === "semester" ? { ...prev, semester: value, acYear: acYearOf(value) || prev.acYear } : { ...prev, [key]: value }));
     setDirty(true);
   };
 
@@ -116,7 +120,6 @@ export function SubmissionWizard(props: WizardProps) {
     !identity.hodName && "HOD name",
     !identity.hodEmail && "HOD email",
     !identity.semester && "semester",
-    !identity.acYear && "academic year",
   ].filter(Boolean) as string[];
 
   /**
@@ -299,7 +302,7 @@ export function SubmissionWizard(props: WizardProps) {
               <Field label="Campus" required>
                 <Select value={identity.campus} onChange={(e) => setField("campus", e.target.value)}>
                   <option value="">Select campus</option>
-                  {CAMPUSES.map((c) => (
+                  {campusOptions.map((c) => (
                     <option key={c}>{c}</option>
                   ))}
                 </Select>
@@ -318,21 +321,20 @@ export function SubmissionWizard(props: WizardProps) {
               <Field label="HOD email" required>
                 <Input type="email" value={identity.hodEmail} placeholder="hod@jainuniversity.ac.in" onChange={(e) => setField("hodEmail", e.target.value)} />
               </Field>
-              <Field label="Semester" required>
+              <Field
+                label="Semester"
+                required
+                hint={identity.acYear ? `Academic year ${identity.acYear.replace("-", "–")} is filled in from the semester.` : "The academic year is filled in from the semester."}
+              >
                 <Select value={identity.semester} onChange={(e) => setField("semester", e.target.value)}>
                   <option value="">Select semester</option>
                   {semesterOptions.map((s) => (
-                    <option key={s}>{s}</option>
+                    <option key={s} value={s}>{semesterLabel(s)}</option>
                   ))}
                 </Select>
               </Field>
-              <Field label="Academic year" required>
-                <Select value={identity.acYear} onChange={(e) => setField("acYear", e.target.value)}>
-                  <option value="">Select academic year</option>
-                  {yearOptions.map((y) => (
-                    <option key={y}>{y}</option>
-                  ))}
-                </Select>
+              <Field label="Programme" hint="Leave empty if this covers the whole department. Fill it to give one programme its own faculty link.">
+                <Input value={identity.programme} placeholder="e.g. B.Sc Physics (optional)" onChange={(e) => setField("programme", e.target.value)} />
               </Field>
               <Field label="Submission date">
                 <Input type="date" value={identity.subDate} onChange={(e) => setField("subDate", e.target.value)} />
@@ -616,8 +618,8 @@ function ReviewStep({
             <SummaryRow label="Department" value={identity.dept} />
             <SummaryRow label="HOD" value={identity.hodName} />
             <SummaryRow label="HOD email" value={identity.hodEmail} />
-            <SummaryRow label="Semester" value={identity.semester} />
-            <SummaryRow label="Academic year" value={identity.acYear} />
+            <SummaryRow label="Semester" value={semesterLabel(identity.semester)} />
+            <SummaryRow label="Programme" value={identity.programme || "Whole department"} />
             <SummaryRow label="Faculty deadline" value={identity.hodDeadline} />
             <SummaryRow label="Faculty responses" value={String(facultyCount)} />
           </dl>
