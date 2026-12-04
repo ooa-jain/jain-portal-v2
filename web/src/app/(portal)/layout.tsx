@@ -43,8 +43,10 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
       : 0;
     workspace.items.push({ href: "/checklists", label: "My Checklists", icon: "submissions", badge: waiting });
   }
-  workspace.items.push({ href: "/documents", label: "Document Library", icon: "documents", badge: docBadge });
-  workspace.items.push({ href: "/profile", label: "Profile & Password", icon: "profile" });
+  // Admins work from Administration: the library and profile stay reachable (profile from the
+  // account card) but are not listed in their menu.
+  workspace.items.push({ href: "/documents", label: "Document Library", icon: "documents", badge: docBadge, hidden: user.isAdmin });
+  workspace.items.push({ href: "/profile", label: "Profile & Password", icon: "profile", hidden: user.isAdmin });
 
   // Faculty responses waiting for this HOD's approval.
   const awaitingReview =

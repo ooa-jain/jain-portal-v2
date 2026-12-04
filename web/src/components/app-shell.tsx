@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState, useTransition } from "react";
 import { useFormStatus } from "react-dom";
 import Image from "next/image";
+import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Popover } from "radix-ui";
 import {
@@ -171,12 +172,12 @@ export function AppShell({ groups, user, impersonatedBy, notifications, cycle, c
   const footer = (
     <div className="flex w-full items-center gap-2.5 rounded-xl bg-sidebar-accent px-2.5 py-2">
       <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-white">{initials(user.name)}</span>
-      <span className="min-w-0 flex-1 leading-tight">
+      <Link href="/profile" title="Profile & password" className="min-w-0 flex-1 leading-tight hover:opacity-80">
         <strong className="block truncate text-[13px] font-semibold text-primary">{user.name}</strong>
         <small className="block truncate text-[11.5px] text-muted-foreground">
           {user.isAdmin ? "Office of Academic Affairs" : user.isFaculty ? `Faculty · ${user.department || user.email}` : user.department || user.email}
         </small>
-      </span>
+      </Link>
       <form action={signOut}>
         <SignOutButton />
       </form>
@@ -227,12 +228,14 @@ export function AppShell({ groups, user, impersonatedBy, notifications, cycle, c
           </span>
           <ThemeToggle />
           <NotificationBell notifications={notifications} />
-          <span
-            title={`${user.name} · ${user.email}`}
+          <Link
+            href="/profile"
+            title={`${user.name} · ${user.email} · Profile & password`}
+            aria-label="Profile and password"
             className="hidden size-9 items-center justify-center rounded-full bg-primary text-[12px] font-bold text-primary-foreground sm:flex"
           >
             {initials(user.name)}
-          </span>
+          </Link>
         </>
       }
     >
