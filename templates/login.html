@@ -552,8 +552,12 @@
 
         <div id="authLogin">
           <div class="field" style="margin-bottom: 16px;">
-            <label>Your Mail ID <span class="req">*</span></label>
-            <input type="email" id="auth_l_email" placeholder="you@jainuniversity.ac.in">
+            <label>Mail ID or BoS username <span class="req">*</span></label>
+            <input type="text" id="auth_l_email" placeholder="you@jainuniversity.ac.in or BNG_sos_cb"
+              autocomplete="username" autocapitalize="off" spellcheck="false">
+            <div style="font-size: 11.5px; color: var(--ink3); margin-top: 6px;">
+              Departments: use the same username and password as the BoS portal.
+            </div>
           </div>
           <div class="field" style="margin-bottom: 8px;">
             <label>Password <span class="req">*</span></label>
@@ -569,6 +573,31 @@
           </div>
           <button class="btn btn-primary" style="width: 100%; justify-content: center;"
             onclick="doLogin(this)">Login</button>
+        </div>
+
+        <div id="authBosLink" style="display: none;">
+          <p style="font-size: 13px; color: var(--ink2); margin-bottom: 14px;">
+            <b id="bos_link_user"></b> (<span id="bos_link_dept"></span>) — one-time step: enter the HoD's official
+            email. A code is sent there; after this, the BoS username and password are all you need.
+          </p>
+          <div class="field" style="margin-bottom: 12px;">
+            <label>HoD email <span class="req">*</span></label>
+            <input type="email" id="bos_link_email" placeholder="you@jainuniversity.ac.in">
+          </div>
+          <button class="btn btn-primary" id="bos_link_send_btn" style="width: 100%; justify-content: center; margin-bottom: 14px;"
+            onclick="bosLinkSend(this)">Send code</button>
+          <div id="bos_link_code_box" style="display: none;">
+            <div class="field" style="margin-bottom: 12px;">
+              <label>6-digit code <span class="req">*</span></label>
+              <input type="text" id="bos_link_otp" maxlength="6" inputmode="numeric" placeholder="123456"
+                onkeydown="if(event.key==='Enter') bosLinkVerify(document.getElementById('bos_link_verify_btn'))">
+            </div>
+            <button class="btn btn-primary" id="bos_link_verify_btn" style="width: 100%; justify-content: center;"
+              onclick="bosLinkVerify(this)">Confirm and sign in</button>
+          </div>
+          <div style="text-align: center; margin-top: 14px;">
+            <a href="#" onclick="switchAuth('login'); return false;" style="font-size: 12px; color: var(--navy); font-weight: 600;">Back to sign in</a>
+          </div>
         </div>
 
         <div id="authRegister" style="display: none;">
@@ -653,6 +682,7 @@
       document.getElementById('authRegister').style.display = tab === 'register' ? 'block' : 'none';
       document.getElementById('authForgot').style.display = 'none';
       document.getElementById('authReset').style.display = 'none';
+      document.getElementById('authBosLink').style.display = 'none';
       document.querySelector('.auth-tabs').style.display = (tab === 'login' || tab === 'register') ? 'flex' : 'none';
     }
 
@@ -668,10 +698,46 @@
       if (!btn) btn = document.querySelector('#authLogin .btn');
       const email = document.getElementById('auth_l_email').value.trim();
       const password = document.getElementById('auth_l_password').value;
-      if (!email || !password) { showToast('Email and Password required'); return; }
+      if (!email || !password) { showToast('Mail ID or BoS username, and password, required'); return; }
       const res = await LoadingButton.fetch(btn, '/api/login', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, password })
+      });
+      if (res.ok) window.location.href = res.redirect_url || '/';
+      else if (res.needs_link) showBosLink(res.username, res.department);
+      else showToast('⚠ ' + res.error);
+    }
+
+    // first sign-in with a BoS username: confirm the HoD's email once
+    function showBosLink(username, department) {
+      document.getElementById('authLogin').style.display = 'none';
+      document.getElementById('authRegister').style.display = 'none';
+      document.querySelector('.auth-tabs').style.display = 'none';
+      document.getElementById('bos_link_user').textContent = username;
+      document.getElementById('bos_link_dept').textContent = department || '';
+      document.getElementById('bos_link_code_box').style.display = 'none';
+      document.getElementById('authBosLink').style.display = 'block';
+    }
+
+    async function bosLinkSend(btn) {
+      const email = document.getElementById('bos_link_email').value.trim();
+      if (!email) { showToast('HoD email required'); return; }
+      const res = await LoadingButton.fetch(btn, '/api/bos-link/send', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email })
+      });
+      if (res.ok) {
+        document.getElementById('bos_link_code_box').style.display = 'block';
+        showToast('Code sent to ' + email);
+      } else showToast('⚠ ' + res.error);
+    }
+
+    async function bosLinkVerify(btn) {
+      const otp = document.getElementById('bos_link_otp').value.trim();
+      if (!otp) { showToast('Enter the code from the email'); return; }
+      const res = await LoadingButton.fetch(btn, '/api/bos-link/verify', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ otp })
       });
       if (res.ok) window.location.href = res.redirect_url || '/';
       else showToast('⚠ ' + res.error);

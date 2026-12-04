@@ -1697,7 +1697,15 @@
                     </div>
                   </div>
                 </td>
-                <td style="padding: 12px 8px; font-weight: 600; color: var(--ink2);">{{ u.email or '—' }}</td>
+                <td style="padding: 12px 8px; font-weight: 600; color: var(--ink2);">{{ u.email or '—' }}
+                  {% if u.bos_username %}
+                  <div style="font-size: 11px; font-weight: 600; color: var(--ink3); margin-top: 3px;">
+                    BoS login: <code>{{ u.bos_username }}</code>
+                    <a href="#" onclick="bosUnlink('{{ u._id }}', '{{ u.bos_username }}'); return false;"
+                      style="color: #b91c1c; margin-left: 6px;">Unlink</a>
+                  </div>
+                  {% endif %}
+                </td>
                 <td style="padding: 12px 8px;">
                   {% if u.auth_provider == 'google' %}
                   <span style="padding: 3px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 700; background: #eafeea; color: #15803d; border: 1px solid #bbf7d0;">
@@ -1976,6 +1984,12 @@
   </div>
 
   <script>
+    function bosUnlink(userId, uname) {
+      if (!confirm('Unlink the BoS login ' + uname + ' from this account? The department links again at its next sign-in.')) return;
+      fetch(`/admin/bos-unlink/${userId}`, { method: 'POST' }).then(r => r.json())
+        .then(d => { if (d.ok) location.reload(); else alert(d.error || 'Could not unlink'); });
+    }
+
     function toggleMobileMenu() {
       const burger = document.getElementById('hamburgerMenu');
       const drawer = document.getElementById('tbarActions');

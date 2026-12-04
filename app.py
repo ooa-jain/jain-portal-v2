@@ -12,27 +12,14 @@ from email.mime.text import MIMEText
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
 
-def _parse_jwt_payload(token_str):
-    try:
-        parts = token_str.split('.')
-        if len(parts) >= 2:
-            payload_b64 = parts[1]
-            rem = len(payload_b64) % 4
-            if rem > 0:
-                payload_b64 += '=' * (4 - rem)
-            decoded_bytes = base64.urlsafe_b64decode(payload_b64)
-            data = json.loads(decoded_bytes.decode('utf-8'))
-            if isinstance(data, dict) and data.get('email'):
-                return data
-    except Exception as e:
-        print("JWT payload decode error:", e)
-    return None
-
 # Load environment variables from .env file
 load_dotenv()
 
 app = Flask(__name__)
-app.secret_key = os.environ.get('SECRET_KEY', 'jain_ooa_semreadiness_2025_secret')
+app.secret_key = os.environ.get('SECRET_KEY', '').strip()
+if not app.secret_key:
+    # a known key would let anyone forge a signed-in session
+    raise RuntimeError('Set SECRET_KEY in .env (python3 -c "import secrets;print(secrets.token_urlsafe(48))")')
 app.config['UPLOAD_FOLDER'] = 'uploads'
 app.config['MAX_CONTENT_LENGTH'] = 16 * 1024 * 1024  # 16MB
 
@@ -543,6 +530,24 @@ def send_otp_email(to_email, otp):
     </html>
     """
     return _send_email(to_email, 'Your Security Passcode OTP', html_content)
+
+def send_bos_link_email(to_email, code, username):
+    html_content = f"""
+    <html>
+      <body style="font-family: Arial, sans-serif; background-color: #f0f3fa; padding: 20px; text-align: center;">
+        <div style="max-width: 500px; margin: 0 auto; background: #ffffff; padding: 30px; border-radius: 12px;">
+          <h2 style="color: #0A2558; margin-bottom: 20px;">OoA Portal</h2>
+          <p style="color: #3d4460; font-size: 16px;">The BoS login <b>{username}</b> is being linked to this email.</p>
+          <p style="color: #3d4460; font-size: 16px; margin-bottom: 25px;">Enter this 6-digit code to confirm:</p>
+          <div style="background: #f8f9fb; border: 2px dashed #0A2558; border-radius: 8px; padding: 15px; font-size: 32px; font-weight: bold; letter-spacing: 8px; color: #0A2558; margin-bottom: 30px;">
+            {code}
+          </div>
+          <p style="color: #8892aa; font-size: 12px;">Valid for 15 minutes. If you did not ask for this, ignore this email.</p>
+        </div>
+      </body>
+    </html>
+    """
+    return _send_email(to_email, 'Confirm your email for the BoS login', html_content)
 
 def send_admin_otp_email(to_email, otp):
     print(f"=== ADMIN OTP FOR {to_email}: {otp} ===", flush=True)
@@ -1806,13 +1811,8 @@ def google_login():
             print("Firebase token verification attempt 2:", e2)
             info = None
 
-    # Strategy 3: Pure Python Base64 URL-safe JWT payload decode fallback
-    if not info:
-        try:
-            info = _parse_jwt_payload(id_token_str)
-        except Exception as e3:
-            print("JWT decode fallback:", e3)
-            info = None
+    # (a token read without checking its signature is never accepted: anyone
+    #  could write one naming any email)
 
     if not info:
         return jsonify({'ok': False, 'error': 'Could not verify Google sign-in. Please try again.'})
@@ -2259,15 +2259,6 @@ def register():
 
     return jsonify({'ok': True, 'redirect_url': redirect_url, 'is_admin': is_admin, 'email': email})
 
-@app.route('/dev-login')
-def dev_login():
-    email = 'santosh.ks@jainuniversity.ac.in'
-    session['user_email'] = email
-    session['user_name'] = 'santosh'
-    if is_admin_email(email):
-        session['admin'] = True
-    return redirect('/admin' if session.get('admin') else '/')
-
 @app.route('/api/login', methods=['POST'])
 def api_login():
     data = request.json or {}
@@ -2276,6 +2267,10 @@ def api_login():
 
     if not email or not password:
         return jsonify({'ok': False, 'error': 'Email and Password are required'})
+
+    # no "@": a department's BoS username (BNG_fet_cse …), checked by the BoS portal
+    if '@' not in email:
+        return bos_login(data.get('email', '').strip(), password)
 
     user = users_col.find_one({'email': email})
     if not user:
@@ -2299,6 +2294,169 @@ def api_login():
 
     return jsonify({'ok': True, 'redirect_url': redirect_url, 'is_admin': is_admin, 'email': email})
 
+# ═════════════════════════════════════════════════════════════
+# ONE LOGIN WITH THE BoS PORTAL
+# A department signs in here with its BoS username and password. The BoS
+# portal checks them (server to server, with a shared key) — nothing is
+# copied, so a password changed in BoS is the one that works here too.
+# The first time, the department confirms its HoD email with a code; from
+# then on the BoS username opens that account and all its submissions.
+# ═════════════════════════════════════════════════════════════
+import hashlib, hmac, time, urllib.request, urllib.error
+
+BOS_SSO_URL = os.environ.get('BOS_SSO_URL', 'https://the-board-of-studies.juooa.cloud/api/sso/check').strip()
+BOS_SSO_KEY = os.environ.get('BOS_SSO_KEY', '').strip()
+BOS_PASSWORD_NOTE = ('This account signs in with its BoS username and password. '
+                     'To change or reset the password, use the BoS portal.')
+BOS_LINK_DOMAINS = ('@jainuniversity.ac.in', '@cms.ac.in')
+BOS_LINK_MINUTES = 15
+
+# BoS department names → this portal's names, where they differ
+BOS_DEPT_NAMES = {
+    'CeRSSE': 'Department of CERSSE',
+    'CeRSee': 'Department of CERSSE',
+    'SSER': 'Department of SSER',
+    'Department of Management Studies (UG)': 'Department of Management Studies',
+    'Department of Management Studies (PG)': 'Department of Management Studies',
+}
+BOS_DEPT_CODES = {'BG-KCH': 'Department of Marine Science'}
+
+
+def bos_department(dept_name, dept_code=''):
+    return BOS_DEPT_CODES.get(dept_code) or BOS_DEPT_NAMES.get(dept_name) or dept_name
+
+
+def _client_address():
+    route = request.access_route or [request.remote_addr or '']
+    return (route[0] or '')[:64]
+
+
+def bos_check(username, password):
+    """Ask the BoS portal; returns its answer, or None when it cannot be reached."""
+    if not BOS_SSO_KEY or not BOS_SSO_URL:
+        return None
+    body = json.dumps({'username': username, 'password': password,
+                      'address': _client_address()}).encode()
+    req = urllib.request.Request(BOS_SSO_URL, data=body, method='POST', headers={
+        'Content-Type': 'application/json', 'X-SSO-Key': BOS_SSO_KEY,
+        'User-Agent': 'semester-readiness'})
+    try:
+        with urllib.request.urlopen(req, timeout=6) as resp:
+            return json.loads(resp.read().decode() or '{}')
+    except urllib.error.HTTPError as e:
+        if e.code == 429:
+            return {'ok': False, 'locked': True}
+        print('BoS login check failed:', e.code, flush=True)
+    except Exception as e:
+        print('BoS login check failed:', e, flush=True)
+    return None
+
+
+def _code_hash(code):
+    return hmac.new(app.secret_key.encode(), str(code).encode(), hashlib.sha256).hexdigest()
+
+
+def _sign_in_linked(user, department):
+    users_col.update_one({'_id': user['_id']}, {'$set': {
+        'department': department, 'last_login': datetime.utcnow().isoformat()}})
+    session.pop('admin', None)
+    session.pop('bos_pending', None)
+    session['user_email'] = user['email']
+    session['user_name'] = user.get('name') or user['email'].split('@')[0]
+    session['bos_username'] = user['bos_username']
+
+
+def bos_login(username, password):
+    res = bos_check(username, password)
+    if res is None:
+        return jsonify({'ok': False, 'error': 'Sign-in with the BoS username is not available right now. '
+                                              'Please try again in a few minutes.'})
+    if res.get('locked'):
+        return jsonify({'ok': False, 'error': 'Too many attempts. Please wait 15 minutes and try again.'})
+    if not res.get('ok'):
+        return jsonify({'ok': False, 'error': 'That BoS username and password do not match.'})
+    uname = res['username']
+    department = bos_department(res.get('dept_name', ''), res.get('dept_code', ''))
+    user = users_col.find_one({'bos_username': uname})
+    if user:
+        _sign_in_linked(user, department)
+        return jsonify({'ok': True, 'redirect_url': '/', 'is_admin': False, 'email': user['email']})
+    session.pop('user_email', None)
+    session.pop('admin', None)
+    session['bos_pending'] = {'username': uname, 'department': department, 'at': time.time()}
+    return jsonify({'ok': False, 'needs_link': True, 'username': uname, 'department': department})
+
+
+def _pending():
+    p = session.get('bos_pending') or {}
+    if not p.get('username') or time.time() - p.get('at', 0) > BOS_LINK_MINUTES * 60:
+        return None
+    return p
+
+
+@app.route('/api/bos-link/send', methods=['POST'])
+def bos_link_send():
+    p = _pending()
+    if not p:
+        return jsonify({'ok': False, 'error': 'Please sign in with your BoS username again.'})
+    email = ((request.json or {}).get('email') or '').strip().lower()
+    if not re.fullmatch(r'[a-z0-9._%+\-]+@[a-z0-9.\-]+', email) or not email.endswith(BOS_LINK_DOMAINS):
+        return jsonify({'ok': False, 'error': 'Use the HoD\'s official email (@jainuniversity.ac.in or @cms.ac.in).'})
+    if is_admin_email(email):
+        return jsonify({'ok': False, 'error': 'An Office admin email cannot be linked to a department login.'})
+    other = users_col.find_one({'email': email, 'bos_username': {'$nin': [None, '', p['username']]}})
+    if other:
+        return jsonify({'ok': False, 'error': 'This email is already linked to another BoS login. '
+                                              'Ask the Office of Academic Affairs to change it.'})
+    code = f'{secrets.randbelow(10**6):06d}'
+    if not send_bos_link_email(email, code, p['username']):
+        return jsonify({'ok': False, 'error': 'The code could not be emailed. Please try again.'})
+    p.update({'email': email, 'code': _code_hash(code), 'tries': 0, 'sent': time.time()})
+    session['bos_pending'] = p
+    return jsonify({'ok': True})
+
+
+@app.route('/api/bos-link/verify', methods=['POST'])
+def bos_link_verify():
+    p = _pending()
+    if not p or not p.get('code'):
+        return jsonify({'ok': False, 'error': 'Please sign in with your BoS username again.'})
+    if p.get('tries', 0) >= 5:
+        session.pop('bos_pending', None)
+        return jsonify({'ok': False, 'error': 'Too many wrong codes. Please sign in again.'})
+    code = str((request.json or {}).get('otp') or '').strip()
+    if not hmac.compare_digest(_code_hash(code), p['code']):
+        p['tries'] = p.get('tries', 0) + 1
+        session['bos_pending'] = p
+        return jsonify({'ok': False, 'error': 'That code is not right.'})
+    email, uname = p['email'], p['username']
+    user = users_col.find_one({'email': email})
+    if user and user.get('bos_username') not in (None, '', uname):
+        return jsonify({'ok': False, 'error': 'This email is already linked to another BoS login.'})
+    # one account per BoS login: a link made earlier to another email moves here
+    users_col.update_many({'bos_username': uname, 'email': {'$ne': email}}, {'$unset': {'bos_username': ''}})
+    if not user:
+        users_col.insert_one({
+            'name': p['department'] or uname, 'email': email,
+            'created_at': datetime.utcnow().isoformat(),
+            'first_time_login': True, 'auth_provider': 'bos', 'is_admin': False,
+        })
+    users_col.update_one({'email': email}, {'$set': {'bos_username': uname,
+                                                     'bos_linked_at': datetime.utcnow().isoformat()}})
+    _sign_in_linked(users_col.find_one({'email': email}), p['department'])
+    return jsonify({'ok': True, 'redirect_url': '/'})
+
+
+@app.route('/admin/bos-unlink/<user_id>', methods=['POST'])
+def admin_bos_unlink(user_id):
+    if not session.get('admin'):
+        return jsonify({'ok': False, 'error': 'Unauthorized'})
+    try:
+        users_col.update_one({'_id': ObjectId(user_id)}, {'$unset': {'bos_username': '', 'bos_linked_at': ''}})
+    except Exception:
+        return jsonify({'ok': False, 'error': 'User not found'})
+    return jsonify({'ok': True})
+
 # Removed passcode endpoints
 
 @app.route('/api/forgot-password', methods=['POST'])
@@ -2307,6 +2465,8 @@ def forgot_password():
     user = users_col.find_one({'email': email})
     if not user:
         return jsonify({'ok': False, 'error': 'User not found'})
+    if user.get('bos_username'):
+        return jsonify({'ok': False, 'error': BOS_PASSWORD_NOTE})
 
     otp = str(random.randint(1000, 9999))
     users_col.update_one({'email': email}, {'$set': {'reset_otp': otp}})
@@ -2329,6 +2489,8 @@ def reset_password():
         return jsonify({'ok': False, 'error': 'Invalid OTP or password must be at least 7 characters'})
 
     user = users_col.find_one({'email': email})
+    if not user or user.get('bos_username'):
+        return jsonify({'ok': False, 'error': BOS_PASSWORD_NOTE})
     if str(user.get('reset_otp')) != str(otp):
         return jsonify({'ok': False, 'error': 'Invalid OTP'})
 
