@@ -3,19 +3,17 @@
 import { useState, useTransition } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { Loader2 } from "lucide-react";
 import { SignInPage } from "@/components/ui/sign-in";
-import { signInAsDemo, signInWithPassword } from "@/app/actions/auth";
-import type { DemoRole } from "@/lib/constants";
+import { signInWithPassword } from "@/app/actions/auth";
 
 /** The portal's sign-in, using the shared SignInPage layout. */
-export function SignInCard({ domain, demo, next = "" }: { domain: string; demo: boolean; next?: string }) {
+export function SignInCard({ domain, next = "" }: { domain: string; next?: string }) {
   const router = useRouter();
   const [error, setError] = useState("");
-  const [busy, setBusy] = useState<"" | "password" | DemoRole>("");
+  const [busy, setBusy] = useState<"" | "password">("");
   const [, startTransition] = useTransition();
 
-  function go(kind: "password" | DemoRole, run: () => ReturnType<typeof signInWithPassword>) {
+  function go(kind: "password", run: () => ReturnType<typeof signInWithPassword>) {
     setError("");
     setBusy(kind);
     startTransition(async () => {
@@ -61,34 +59,6 @@ export function SignInCard({ domain, demo, next = "" }: { domain: string; demo: 
       onSignIn={handleSignIn}
       onResetPassword={() => setError("Passwords are issued by the Office of Academic Affairs. Ask them to reset yours.")}
       footer={<>No account? Ask the Office of Academic Affairs.</>}
-    >
-      {demo && (
-        <div>
-          <div className="relative flex items-center justify-center">
-            <span className="w-full border-t border-border"></span>
-            <span className="absolute bg-background px-4 text-sm text-muted-foreground">Or try a demo account</span>
-          </div>
-          <div className="mt-[clamp(12px,2.2vh,20px)] grid grid-cols-2 gap-3">
-            {(
-              [
-                ["hod", "Demo HOD"],
-                ["faculty", "Demo Faculty"],
-              ] as const
-            ).map(([role, label]) => (
-              <button
-                key={role}
-                type="button"
-                disabled={busy !== ""}
-                onClick={() => go(role, () => signInAsDemo(role))}
-                className="flex items-center justify-center gap-2 rounded-2xl border border-border py-[clamp(10px,1.9vh,14px)] text-[15px] font-medium transition-colors hover:bg-secondary disabled:opacity-60"
-              >
-                {busy === role && <Loader2 className="h-4 w-4 animate-spin" />}
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-    </SignInPage>
+    />
   );
 }

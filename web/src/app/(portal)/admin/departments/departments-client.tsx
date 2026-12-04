@@ -57,7 +57,7 @@ function ImportDialog({ open, setOpen }: { open: boolean; setOpen: (v: boolean) 
         <DialogHeader>
           <DialogTitle>Import departments from Excel</DialogTitle>
           <DialogDescription>
-            Columns: Department, School, City, HoD Name, HoD Email, Username, Password. Each row becomes a department login.
+            Columns: Department, School, City, Username, Password (HoD Name and HoD Email are optional; without them the portal keeps what it has). Each row becomes a department login.
             Kochi departments get their own name (e.g. &quot;Department of Commerce – Kochi&quot;) so their data stays separate.
           </DialogDescription>
         </DialogHeader>
@@ -65,7 +65,8 @@ function ImportDialog({ open, setOpen }: { open: boolean; setOpen: (v: boolean) 
           <div className="flex flex-col gap-3 text-sm">
             <p>
               <strong>{result.created}</strong> new, <strong>{result.updated}</strong> updated, <strong>{result.passwordsSet}</strong> passwords set
-              {result.skipped.length > 0 && <>, <strong className="text-destructive">{result.skipped.length}</strong> skipped</>}.
+              {result.skipped.length > 0 && <>, <strong className="text-destructive">{result.skipped.length}</strong> skipped</>}
+              {result.removed > 0 && <>, <strong>{result.removed}</strong> other logins removed</>}.
             </p>
             {result.skipped.length > 0 && (
               <ul className="max-h-56 list-disc overflow-auto rounded border bg-muted/40 p-3 pl-6 text-[13px]">
@@ -80,6 +81,7 @@ function ImportDialog({ open, setOpen }: { open: boolean; setOpen: (v: boolean) 
             onSubmit={(event) => {
               event.preventDefault();
               const data = new FormData(event.currentTarget);
+              if (data.get("removeOthers") === "on" && !window.confirm("Delete every login that is not an admin and not in this sheet? This cannot be undone.")) return;
               startTransition(async () => {
                 const r = await importDepartments(data);
                 if (!r.ok) return void toast.error(r.error);
@@ -92,6 +94,13 @@ function ImportDialog({ open, setOpen }: { open: boolean; setOpen: (v: boolean) 
             <Field label="Excel file (.xlsx)" required>
               <Input type="file" name="file" accept=".xlsx" required aria-label="Excel file" />
             </Field>
+            <label className="flex items-start gap-2 rounded border border-destructive/30 bg-destructive-soft p-2.5 text-sm">
+              <input type="checkbox" name="removeOthers" className="mt-1" aria-label="Remove every other login" />
+              <span>
+                <strong>Remove every other login.</strong> Afterwards only the Office&apos;s admins and the logins in this sheet can sign in:
+                old email logins, faculty accounts and demo accounts are deleted. Submissions and documents stay.
+              </span>
+            </label>
             <label className="flex items-start gap-2 text-sm">
               <input type="checkbox" name="replacePasswords" className="mt-1" />
               <span>Also replace passwords of departments that have already signed in <span className="text-muted-foreground">(normally they keep theirs)</span></span>

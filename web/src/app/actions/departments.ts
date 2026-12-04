@@ -18,6 +18,9 @@ import {
 } from "@/lib/departments";
 import type { ActionResult } from "@/lib/types";
 import { str } from "@/lib/utils";
+import { getSettings } from "@/lib/data";
+import { env } from "@/lib/env";
+import { DEMO_DEPARTMENT } from "@/lib/constants";
 
 async function admin() {
   const user = await getCurrentUser();
@@ -37,7 +40,14 @@ function okPassword(value: string) {
 
 // ── Import the credential sheet ─────────────────────────────────────
 
-export type ImportResult = { created: number; updated: number; passwordsSet: number; skipped: { row: number; reason: string }[] };
+export type ImportResult = {
+  created: number;
+  updated: number;
+  passwordsSet: number;
+  skipped: { row: number; reason: string }[];
+  /** Logins removed by "remove every other login" (admins are always kept). */
+  removed: number;
+};
 
 const HEADERS: Record<string, string[]> = {
   name: ["department", "department name", "dept"],
@@ -60,6 +70,7 @@ export async function importDepartments(form: FormData): Promise<ActionResult<Im
   if (!me) return DENIED;
   const file = form.get("file");
   const replacePasswords = form.get("replacePasswords") === "on";
+  const removeOthers = form.get("removeOthers") === "on";
   if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Choose the Excel file to import." };
   if (file.size > 5 * 1024 * 1024) return { ok: false, error: "That file is too large (5 MB at most)." };
   if (!/\.xlsx$/i.test(file.name)) return { ok: false, error: "Upload an .xlsx Excel file." };
@@ -101,7 +112,7 @@ export async function importDepartments(form: FormData): Promise<ActionResult<Im
   }
   if (!headerRow) return { ok: false, error: "No header row found. The sheet needs at least Department and Username columns." };
 
-  const result: ImportResult = { created: 0, updated: 0, passwordsSet: 0, skipped: [] };
+  const result: ImportResult = { created: 0, updated: 0, passwordsSet: 0, skipped: [], removed: 0 };
   const seenUsernames = new Set<string>();
   const nameOwner = new Map<string, string>();
   for (const doc of await collections.departments().find({}, { projection: { name: 1 } }).toArray()) nameOwner.set(str(doc.name), str(doc._id));
@@ -133,13 +144,15 @@ export async function importDepartments(form: FormData): Promise<ActionResult<Im
       result.skipped.push({ row: r, reason: `"${name}" already belongs to login ${owner}. Two logins cannot share one department.` });
       continue;
     }
-    const hodEmail = get("hodEmail").toLowerCase();
+    const existing = await collections.departments().findOne({ _id: key as unknown as Document["_id"] });
+    // A column the sheet does not have keeps what the portal already holds.
+    const keep = (field: string, stored: string) => (columns[field] ? get(field) : str(existing?.[stored]));
+    const hodEmail = keep("hodEmail", "hod_email").toLowerCase();
     if (hodEmail && !z.string().email().safeParse(hodEmail).success) {
       result.skipped.push({ row: r, reason: `HoD email "${hodEmail}" for ${username} is not a valid address.` });
       continue;
     }
     const sheetPassword = get("password");
-    const existing = await collections.departments().findOne({ _id: key as unknown as Document["_id"] });
     const alreadySignedIn = Boolean(existing && str(existing.signed_in_at));
     let password: string | "generate" | null = null;
     if (!existing || !alreadySignedIn || replacePasswords) {
@@ -147,7 +160,7 @@ export async function importDepartments(form: FormData): Promise<ActionResult<Im
     }
 
     const saved = await saveDepartment(
-      { username, name, school: get("school"), campus, hodName: get("hodName").replace(/\s+/g, " "), hodEmail },
+      { username, name, school: keep("school", "school"), campus, hodName: keep("hodName", "hod_name").replace(/\s+/g, " "), hodEmail },
       password,
     );
     nameOwner.set(name, key);
@@ -156,9 +169,43 @@ export async function importDepartments(form: FormData): Promise<ActionResult<Im
     if (saved.password) result.passwordsSet++;
   }
 
-  await logActivity(me.email, "departments.import", `${file.name}: ${result.created} new, ${result.updated} updated, ${result.skipped.length} skipped`);
+  // "Remove every other login": only the Office's admins and the logins in this sheet remain.
+  if (removeOthers) {
+    if (seenUsernames.size === 0 || result.skipped.length > 0) {
+      return { ok: false, error: "Nothing was removed: fix the skipped rows first (the other logins were only removed if every row imports)." };
+    }
+    result.removed = await removeOtherLogins([...seenUsernames], me.email);
+  }
+
+  await logActivity(me.email, "departments.import", `${file.name}: ${result.created} new, ${result.updated} updated, ${result.skipped.length} skipped${removeOthers ? `, ${result.removed} other logins removed` : ""}`);
   refresh();
   return { ok: true, ...result };
+}
+
+/**
+ * Delete every account except admins and the given department logins: old
+ * email logins, faculty accounts and the demo accounts (with the demo
+ * department's test records). Submissions and documents of real departments stay.
+ */
+async function removeOtherLogins(keepKeys: string[], adminEmail: string): Promise<number> {
+  const settings = await getSettings();
+  const admins = [...new Set([adminEmail, ...env.adminEmails, ...settings.admin_emails].map((e) => e.toLowerCase()))];
+  const users = collections.users();
+  const filter = {
+    email: { $nin: [...keepKeys, ...admins] },
+    is_admin: { $ne: true },
+    role: { $ne: "admin" },
+  };
+  const removed = await users.deleteMany(filter);
+  await Promise.all([
+    collections.departments().deleteMany({ _id: { $nin: keepKeys as unknown as Document["_id"][] } }),
+    collections.facultySignups().deleteMany({}),
+    collections.accessRequests().deleteMany({}),
+    collections.submissions().deleteMany({ "identity.dept": DEMO_DEPARTMENT }),
+    collections.facultySubmissions().deleteMany({ dept: DEMO_DEPARTMENT }),
+    collections.documents().deleteMany({ dept: DEMO_DEPARTMENT }),
+  ]);
+  return removed.deletedCount;
 }
 
 // ── Add / edit one department ───────────────────────────────────────

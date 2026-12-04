@@ -6,7 +6,6 @@ import { collections } from "@/lib/db";
 import { getCurrentUser, isAdminEmail, isAllowedEmail, verifyFirebaseToken } from "@/lib/auth";
 import { destroySession } from "@/lib/session";
 import { env } from "@/lib/env";
-import { DEMO_ACCOUNTS, DEMO_DEPARTMENT, type DemoRole } from "@/lib/constants";
 import type { ActionResult } from "@/lib/types";
 import { startSessionFor } from "@/lib/login";
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "@/lib/password";
@@ -140,36 +139,4 @@ export async function changePassword(currentPassword: string, newPassword: strin
     { $set: { password: await hashPassword(newPassword), password_changed_at: nowStamp(), failed_logins: 0, lock_until: null } },
   );
   return { ok: true };
-}
-
-/**
- * Demo sign-in for testers, only when DEMO_LOGIN=1. Signs in to a fixed test
- * account in the demo department (HOD or faculty, never admin), for this
- * browser session only.
- */
-export async function signInAsDemo(role: DemoRole): Promise<ActionResult<{ redirectTo: string }>> {
-  if (!env.demoLogin) return { ok: false, error: "Demo sign-in is turned off." };
-  const account = DEMO_ACCOUNTS[role];
-  if (!account) return { ok: false, error: "Unknown demo account." };
-  const email = `${account.local}@${env.allowedDomain}`;
-  if (await isAdminEmail(email)) return { ok: false, error: "This demo account is set up as an admin, so demo sign-in is blocked." };
-
-  await collections.users().updateOne(
-    { email },
-    {
-      $set: {
-        name: account.name,
-        department: DEMO_DEPARTMENT,
-        role: role === "faculty" ? "faculty" : "hod",
-        is_demo: true,
-        is_admin: false,
-        first_time_login: false,
-        password: "",
-      },
-      $setOnInsert: { email, created_at: nowStamp(), auth_provider: "demo", picture: "" },
-    },
-    { upsert: true },
-  );
-  await startSessionFor({ email, name: account.name, picture: "" }, false);
-  return { ok: true, redirectTo: "/" };
 }
