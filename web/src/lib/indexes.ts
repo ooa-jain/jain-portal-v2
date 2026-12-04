@@ -44,6 +44,15 @@ const INDEXES: [() => ReturnType<typeof collections.users>, IndexDescription[]][
     { key: { status: 1 }, name: "status" },
     { key: { user_email: 1 }, name: "by_user" },
   ]],
+  [collections.departments, [
+    { key: { name: 1 }, name: "name" },
+    { key: { campus: 1, name: 1 }, name: "campus_name" },
+  ]],
+  [collections.activity, [
+    { key: { at: -1 }, name: "newest" },
+    // Keep a year of history.
+    { key: { at_date: 1 }, name: "expire", expireAfterSeconds: 60 * 60 * 24 * 365 },
+  ]],
   [collections.facultySignups, [{ key: { email: 1 }, name: "email_unique", unique: true }]],
 ];
 

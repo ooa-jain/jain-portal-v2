@@ -56,4 +56,8 @@ export const collections = {
   documents: () => col<Document>("documents"),
   /** Pending faculty sign-ups from a checklist link: a hashed email code, short-lived. */
   facultySignups: () => col<Document>("faculty_signups"),
+  /** Department master: one record per department login (username = department code). */
+  departments: () => col<Document>("departments"),
+  /** Sign-ins and admin actions, shown on the admin dashboard. */
+  activity: () => col<Document>("activity"),
 };
