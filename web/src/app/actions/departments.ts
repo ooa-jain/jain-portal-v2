@@ -1,7 +1,6 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import ExcelJS from "exceljs";
 import { z } from "zod";
 import type { Document } from "mongodb";
 import { getCurrentUser } from "@/lib/auth";
@@ -13,14 +12,13 @@ import {
   getDepartment,
   logActivity,
   portalDeptName,
+  removeOtherLogins,
   saveDepartment,
   validUsername,
 } from "@/lib/departments";
+import { okPassword, parseLoginSheet, type SheetField } from "@/lib/department-sheet";
 import type { ActionResult } from "@/lib/types";
 import { str } from "@/lib/utils";
-import { getSettings } from "@/lib/data";
-import { env } from "@/lib/env";
-import { DEMO_DEPARTMENT } from "@/lib/constants";
 
 async function admin() {
   const user = await getCurrentUser();
@@ -33,11 +31,6 @@ function refresh() {
   revalidatePath("/admin", "layout");
 }
 
-/** An issued password: 6–100 characters, no spaces. */
-function okPassword(value: string) {
-  return /^\S{6,100}$/.test(value);
-}
-
 // ── Import the credential sheet ─────────────────────────────────────
 
 export type ImportResult = {
@@ -47,16 +40,6 @@ export type ImportResult = {
   skipped: { row: number; reason: string }[];
   /** Logins removed by "remove every other login" (admins are always kept). */
   removed: number;
-};
-
-const HEADERS: Record<string, string[]> = {
-  name: ["department", "department name", "dept"],
-  school: ["school", "faculty"],
-  city: ["city", "campus", "location"],
-  hodName: ["hod name", "hod", "head of department"],
-  hodEmail: ["hod email", "email", "hod mail"],
-  username: ["username", "user name", "login", "user id"],
-  password: ["password", "pass"],
 };
 
 /**
@@ -75,92 +58,41 @@ export async function importDepartments(form: FormData): Promise<ActionResult<Im
   if (file.size > 5 * 1024 * 1024) return { ok: false, error: "That file is too large (5 MB at most)." };
   if (!/\.xlsx$/i.test(file.name)) return { ok: false, error: "Upload an .xlsx Excel file." };
 
-  const book = new ExcelJS.Workbook();
-  try {
-    await book.xlsx.load(Buffer.from(await file.arrayBuffer()) as unknown as ArrayBuffer);
-  } catch {
-    return { ok: false, error: "That file could not be read as an Excel workbook." };
-  }
-  const sheet = book.worksheets[0];
-  if (!sheet) return { ok: false, error: "The workbook has no sheets." };
+  const parsed = await parseLoginSheet(Buffer.from(await file.arrayBuffer()));
+  if (!parsed.ok) return parsed;
 
-  const cellText = (value: ExcelJS.CellValue): string => {
-    if (value === null || value === undefined) return "";
-    if (typeof value === "object") {
-      if ("text" in value) return str(value.text).trim();
-      if ("result" in value) return str(value.result).trim();
-      if ("richText" in value) return value.richText.map((t) => t.text).join("").trim();
-      if ("hyperlink" in value) return str((value as { text?: string }).text ?? value.hyperlink).trim();
-    }
-    return String(value).trim();
-  };
-
-  // Find the header row (the first row naming a Username column).
-  let headerRow = 0;
-  const columns: Record<string, number> = {};
-  for (let r = 1; r <= Math.min(sheet.rowCount, 10) && !headerRow; r++) {
-    const row = sheet.getRow(r);
-    const found: Record<string, number> = {};
-    row.eachCell((cell, col) => {
-      const text = cellText(cell.value).toLowerCase();
-      for (const [field, names] of Object.entries(HEADERS)) if (!found[field] && names.includes(text)) found[field] = col;
-    });
-    if (found.username && found.name) {
-      headerRow = r;
-      Object.assign(columns, found);
-    }
-  }
-  if (!headerRow) return { ok: false, error: "No header row found. The sheet needs at least Department and Username columns." };
-
-  const result: ImportResult = { created: 0, updated: 0, passwordsSet: 0, skipped: [], removed: 0 };
-  const seenUsernames = new Set<string>();
+  const result: ImportResult = { created: 0, updated: 0, passwordsSet: 0, skipped: [...parsed.skipped], removed: 0 };
+  const seenUsernames = new Set<string>(parsed.rows.map((r) => deptKey(r.username)));
   const nameOwner = new Map<string, string>();
   for (const doc of await collections.departments().find({}, { projection: { name: 1 } }).toArray()) nameOwner.set(str(doc.name), str(doc._id));
 
-  for (let r = headerRow + 1; r <= sheet.rowCount; r++) {
-    const row = sheet.getRow(r);
-    const get = (field: string) => (columns[field] ? cellText(row.getCell(columns[field]).value) : "");
-    const username = get("username");
-    const sheetName = get("name");
-    if (!username && !sheetName) continue;
-    if (!validUsername(username)) {
-      result.skipped.push({ row: r, reason: `Username "${username || "(blank)"}" is not valid (letters, digits, _ . - only).` });
-      continue;
-    }
-    const key = deptKey(username);
-    if (seenUsernames.has(key)) {
-      result.skipped.push({ row: r, reason: `Username ${username} appears twice in the sheet.` });
-      continue;
-    }
-    seenUsernames.add(key);
-    if (!sheetName) {
-      result.skipped.push({ row: r, reason: `No department name for ${username}.` });
-      continue;
-    }
-    const campus = campusFromCity(get("city")) || "Bengaluru";
-    const name = portalDeptName(sheetName, campus);
+  for (const row of parsed.rows) {
+    const key = deptKey(row.username);
+    const campus = campusFromCity(row.city) || "Bengaluru";
+    const name = portalDeptName(row.name, campus);
     const owner = nameOwner.get(name);
     if (owner && owner !== key) {
-      result.skipped.push({ row: r, reason: `"${name}" already belongs to login ${owner}. Two logins cannot share one department.` });
+      result.skipped.push({ row: row.row, reason: `"${name}" already belongs to login ${owner}. Two logins cannot share one department.` });
       continue;
     }
     const existing = await collections.departments().findOne({ _id: key as unknown as Document["_id"] });
     // A column the sheet does not have keeps what the portal already holds.
-    const keep = (field: string, stored: string) => (columns[field] ? get(field) : str(existing?.[stored]));
-    const hodEmail = keep("hodEmail", "hod_email").toLowerCase();
-    if (hodEmail && !z.string().email().safeParse(hodEmail).success) {
-      result.skipped.push({ row: r, reason: `HoD email "${hodEmail}" for ${username} is not a valid address.` });
-      continue;
-    }
-    const sheetPassword = get("password");
+    const keep = (field: SheetField, value: string, stored: string) => (parsed.columns.has(field) ? value : str(existing?.[stored]));
     const alreadySignedIn = Boolean(existing && str(existing.signed_in_at));
     let password: string | "generate" | null = null;
     if (!existing || !alreadySignedIn || replacePasswords) {
-      password = sheetPassword && okPassword(sheetPassword) ? sheetPassword : existing ? null : "generate";
+      password = row.password && okPassword(row.password) ? row.password : existing ? null : "generate";
     }
 
     const saved = await saveDepartment(
-      { username, name, school: keep("school", "school"), campus, hodName: keep("hodName", "hod_name").replace(/\s+/g, " "), hodEmail },
+      {
+        username: row.username,
+        name,
+        school: keep("school", row.school, "school"),
+        campus,
+        hodName: keep("hodName", row.hodName, "hod_name"),
+        hodEmail: keep("hodEmail", row.hodEmail, "hod_email"),
+      },
       password,
     );
     nameOwner.set(name, key);
@@ -174,38 +106,12 @@ export async function importDepartments(form: FormData): Promise<ActionResult<Im
     if (seenUsernames.size === 0 || result.skipped.length > 0) {
       return { ok: false, error: "Nothing was removed: fix the skipped rows first (the other logins were only removed if every row imports)." };
     }
-    result.removed = await removeOtherLogins([...seenUsernames], me.email);
+    result.removed = await removeOtherLogins([...seenUsernames], [me.email]);
   }
 
   await logActivity(me.email, "departments.import", `${file.name}: ${result.created} new, ${result.updated} updated, ${result.skipped.length} skipped${removeOthers ? `, ${result.removed} other logins removed` : ""}`);
   refresh();
   return { ok: true, ...result };
-}
-
-/**
- * Delete every account except admins and the given department logins: old
- * email logins, faculty accounts and the demo accounts (with the demo
- * department's test records). Submissions and documents of real departments stay.
- */
-async function removeOtherLogins(keepKeys: string[], adminEmail: string): Promise<number> {
-  const settings = await getSettings();
-  const admins = [...new Set([adminEmail, ...env.adminEmails, ...settings.admin_emails].map((e) => e.toLowerCase()))];
-  const users = collections.users();
-  const filter = {
-    email: { $nin: [...keepKeys, ...admins] },
-    is_admin: { $ne: true },
-    role: { $ne: "admin" },
-  };
-  const removed = await users.deleteMany(filter);
-  await Promise.all([
-    collections.departments().deleteMany({ _id: { $nin: keepKeys as unknown as Document["_id"][] } }),
-    collections.facultySignups().deleteMany({}),
-    collections.accessRequests().deleteMany({}),
-    collections.submissions().deleteMany({ "identity.dept": DEMO_DEPARTMENT }),
-    collections.facultySubmissions().deleteMany({ dept: DEMO_DEPARTMENT }),
-    collections.documents().deleteMany({ dept: DEMO_DEPARTMENT }),
-  ]);
-  return removed.deletedCount;
 }
 
 // ── Add / edit one department ───────────────────────────────────────

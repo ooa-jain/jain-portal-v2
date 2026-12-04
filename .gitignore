@@ -40,3 +40,6 @@ scratch_*
 console_logs.txt
 raw_*
 rendered_*
+
+# The Office's department login sheet (kept on the server only)
+ooa_portal_login.xlsx

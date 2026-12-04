@@ -37,7 +37,7 @@ export async function GET() {
       email: d.hodEmail,
       username: d.username,
       password: d.active ? d.issuedPassword : "",
-      status: !d.active ? "Login switched off" : d.signedInAt ? "Signed in (password changed by department; reset to issue a new one)" : "Not signed in yet",
+      status: !d.active ? "Login switched off" : d.signedInAt ? "Signed in (reset to issue a new password)" : d.issuedPassword ? "Not signed in yet" : "Password as in the Office's login sheet",
     }),
   );
   sheet.getRow(1).font = { bold: true, name: "Arial" };

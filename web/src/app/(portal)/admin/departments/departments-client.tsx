@@ -241,7 +241,7 @@ function DepartmentRow({ d, onEdit, onPassword }: { d: Department; onEdit: () =>
         ) : d.signedInAt ? (
           <Badge variant="success" title={`First signed in ${formatDateTime(d.signedInAt)}`}>Signed in</Badge>
         ) : (
-          <Badge variant="muted">Reset to issue</Badge>
+          <Badge variant="muted" title="The password in the Office's login sheet. Reset to issue a new one that is shown here.">As in login sheet</Badge>
         )}
       </TD>
       <TD>

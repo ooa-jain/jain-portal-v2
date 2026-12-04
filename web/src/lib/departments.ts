@@ -4,7 +4,8 @@ import { cache } from "react";
 import type { Document, Filter } from "mongodb";
 import { collections } from "./db";
 import { env } from "./env";
-import { DEPARTMENTS } from "./constants";
+import { DEMO_DEPARTMENT, DEPARTMENTS } from "./constants";
+import { getSettings } from "./data";
 import { generatePassword, hashPassword } from "./password";
 import { nowStamp, str } from "./utils";
 
@@ -246,6 +247,31 @@ export async function mailboxFor(accountKey: string): Promise<string> {
   if (!key) return "";
   const doc = await collections.users().findOne({ email: key }, { projection: { contact_email: 1 } });
   return str(doc?.contact_email).toLowerCase();
+}
+
+/**
+ * Delete every account except admins and the given department logins: old
+ * email logins, faculty accounts and the demo accounts (with the demo
+ * department's test records). Submissions and documents of real departments stay.
+ */
+export async function removeOtherLogins(keepKeys: string[], alsoKeep: string[] = []): Promise<number> {
+  const settings = await getSettings();
+  const admins = [...new Set([...alsoKeep, ...env.adminEmails, ...settings.admin_emails].map((e) => e.toLowerCase()))];
+  const removed = await collections.users().deleteMany({
+    email: { $nin: [...keepKeys, ...admins] },
+    is_admin: { $ne: true },
+    role: { $ne: "admin" },
+  });
+  await Promise.all([
+    collections.departments().deleteMany({ _id: { $nin: keepKeys as unknown as Document["_id"][] } }),
+    collections.facultySignups().deleteMany({}),
+    collections.accessRequests().deleteMany({}),
+    collections.submissions().deleteMany({ "identity.dept": DEMO_DEPARTMENT }),
+    collections.facultySubmissions().deleteMany({ dept: DEMO_DEPARTMENT }),
+    collections.documents().deleteMany({ dept: DEMO_DEPARTMENT }),
+  ]);
+  forgetDepartmentNames();
+  return removed.deletedCount;
 }
 
 // ── Activity log ─────────────────────────────────────────────────────
