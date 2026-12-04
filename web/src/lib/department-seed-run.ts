@@ -23,7 +23,7 @@ function sheetCandidates(): string[] {
 async function findSheet(): Promise<string | null> {
   for (const file of sheetCandidates()) {
     try {
-      if ((await stat(file)).isFile()) return file;
+      if ((await stat(/*turbopackIgnore: true*/ file)).isFile()) return file;
     } catch {
       // not there
     }
@@ -44,7 +44,7 @@ export async function ensureDepartmentLogins(): Promise<void> {
     console.log(`[departments] no login sheet found (looked for ${sheetCandidates().join(", ")}); nothing to add`);
     return;
   }
-  const parsed = await parseLoginSheet(await readFile(file));
+  const parsed = await parseLoginSheet(await readFile(/*turbopackIgnore: true*/ file));
   if (!parsed.ok) {
     console.error(`[departments] ${path.basename(file)}: ${parsed.error}`);
     return;
