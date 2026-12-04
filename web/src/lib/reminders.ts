@@ -63,17 +63,21 @@ export async function sendReminderEmail(
   );
 }
 
-type Recipient = { email: string; name: string; department: string };
+/** `email` is the account key (a department login has no "@"); `mailbox` is where mail goes. */
+type Recipient = { email: string; mailbox: string; name: string; department: string };
 
 /** People who file module submissions: not faculty accounts (they fill checklists) and not demo accounts. */
 export async function allRecipients(): Promise<Recipient[]> {
   const users = await collections
     .users()
-    .find({ role: { $ne: "faculty" }, is_demo: { $ne: true } }, { projection: { email: 1, name: 1, department: 1 } })
+    .find({ role: { $ne: "faculty" }, is_demo: { $ne: true } }, { projection: { email: 1, contact_email: 1, name: 1, department: 1 } })
     .toArray();
   return users
-    .map((u) => ({ email: str(u.email).toLowerCase(), name: str(u.name), department: str(u.department) }))
-    .filter((u) => u.email);
+    .map((u) => {
+      const email = str(u.email).toLowerCase();
+      return { email, mailbox: str(u.contact_email).toLowerCase() || (email.includes("@") ? email : ""), name: str(u.name), department: str(u.department) };
+    })
+    .filter((u) => u.email && u.mailbox);
 }
 
 /** Email everyone in `recipients` whose submission for `module` is still pending. Returns the number sent. */
@@ -86,7 +90,7 @@ export async function remindPending(recipients: Recipient[], modules: ModuleKey[
     const done = await submittedEmails(key);
     for (const person of recipients) {
       if (done.has(person.email)) continue;
-      if (await sendReminderEmail(person.email, person.name, key, deadline, "manual")) sent++;
+      if (await sendReminderEmail(person.mailbox, person.name, key, deadline, "manual")) sent++;
     }
   }
   return sent;
@@ -143,7 +147,7 @@ export async function runDeadlineReminders(now = new Date(), budget: Budget = { 
           continue; // already sent
         }
         budget.left--;
-        if (await sendReminderEmail(person.email, person.name, key, deadline, window)) {
+        if (await sendReminderEmail(person.mailbox, person.name, key, deadline, window)) {
           sent++;
         } else {
           // Sending failed: release the claim so the next run tries again.

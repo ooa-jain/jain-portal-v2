@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { getDepartmentNames } from "@/lib/departments";
 import type { Document, Filter } from "mongodb";
 import { requireDepartmentUser } from "@/lib/auth";
 import { collections } from "@/lib/db";
 import { normalizeFaculty } from "@/lib/data";
-import { DEPARTMENTS } from "@/lib/constants";
+
 import { FacultyResponses } from "@/components/faculty-responses";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Notice, PageHeader, Stat } from "@/components/ui/page";
@@ -33,6 +34,7 @@ export default async function FacultyResponsesPage({ searchParams }: PageProps<"
     );
   }
 
+  const DEPARTMENTS = await getDepartmentNames();
   const dept = user.isAdmin ? (DEPARTMENTS.includes(one("dept")) ? one("dept") : "") : user.department;
   const scope: Filter<Document> = dept ? { dept } : {};
   const filters = {

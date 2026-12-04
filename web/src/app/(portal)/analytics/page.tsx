@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
+import { getDepartmentNames } from "@/lib/departments";
 import Link from "next/link";
 import { requireDepartmentUser } from "@/lib/auth";
 import { getSettings, listFormSubmissions, listMySubmissions, listSubmissionsPage } from "@/lib/data";
 import { ALL_DEPTS_LIMIT, knownCourses, listDocuments, scopeFilter, weeklyUploads, weeksAgoStamp } from "@/lib/documents";
 import { collections } from "@/lib/db";
-import { DEPARTMENTS, DOC_TYPES } from "@/lib/constants";
+import { DOC_TYPES } from "@/lib/constants";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { EmptyRow, Notice, PageHeader, Stat } from "@/components/ui/page";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
@@ -31,6 +32,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
   const settings = await getSettings();
   const semesters = [...settings.enabled_years].sort().reverse().flatMap((y) => settings.enabled_semesters.map((s) => `${s} ${y}`));
   const semesterParam = typeof params.semester === "string" && semesters.includes(params.semester) ? params.semester : "";
+  const DEPARTMENTS = await getDepartmentNames();
   const deptParam = typeof params.dept === "string" && DEPARTMENTS.includes(params.dept) ? params.dept : "";
   const dept = user.isAdmin ? deptParam : user.department;
 
@@ -111,7 +113,7 @@ export default async function AnalyticsPage({ searchParams }: PageProps<"/analyt
         description={dept ? dept : "All departments"}
         actions={
           <>
-            {user.isAdmin && <DeptPicker value={dept} />}
+            {user.isAdmin && <DeptPicker value={dept} departments={DEPARTMENTS} />}
             <SemesterPicker value={semester} semesters={semesters} />
           </>
         }

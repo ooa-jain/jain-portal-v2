@@ -4,6 +4,7 @@ import { requireAdmin } from "@/lib/auth";
 import { collections } from "@/lib/db";
 import { getSettings, normalizeUser } from "@/lib/data";
 import { env } from "@/lib/env";
+import { getDepartmentNames } from "@/lib/departments";
 import { PageHeader } from "@/components/ui/page";
 import { UsersAdmin } from "../admin-client";
 
@@ -45,6 +46,7 @@ export default async function AdminUsersPage({ searchParams }: PageProps<"/admin
     <>
       <PageHeader title="Users and access" description="Who can sign in, which modules they can use, and who is an admin." />
       <UsersAdmin
+        departments={await getDepartmentNames()}
         users={docs.map((d) => normalizeUser(d, adminSet))}
         total={total}
         page={page}

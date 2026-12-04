@@ -125,14 +125,16 @@ export const SignInPage: React.FC<SignInPageProps> = ({
             <form className="space-y-[clamp(12px,2.2vh,20px)]" onSubmit={onSignIn} noValidate>
               <div className="animate-element animate-delay-300">
                 <label htmlFor="signin-email" className="text-sm font-medium text-muted-foreground">
-                  Email Address
+                  Username or email
                 </label>
                 <GlassInputWrapper>
                   <input
                     id="signin-email"
                     name="email"
-                    type="email"
-                    autoComplete="email"
+                    type="text"
+                    autoComplete="username"
+                    autoCapitalize="none"
+                    spellCheck={false}
                     required
                     placeholder={emailPlaceholder}
                     className="w-full rounded-2xl bg-transparent px-4 py-[clamp(11px,2vh,16px)] text-[15px] focus:outline-none"

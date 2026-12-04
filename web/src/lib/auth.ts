@@ -27,6 +27,10 @@ export type CurrentUser = {
   isFaculty: boolean;
   /** One of the demo test accounts (DEMO_LOGIN). */
   isDemo: boolean;
+  /** A department login (username = department code), not a person's account. */
+  isDepartment: boolean;
+  /** Where mail for this account goes: the email itself, or a department's HoD email. */
+  contactEmail: string;
 };
 
 /** Admin = listed in ADMIN_EMAILS, listed in settings.admin_emails, or flagged on the user document. */
@@ -76,6 +80,8 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     hasPassword: Boolean(doc.password),
     isFaculty: !isAdmin && doc.role === "faculty",
     isDemo: doc.is_demo === true,
+    isDepartment: doc.kind === "department",
+    contactEmail: str(doc.contact_email).toLowerCase() || (session.email.includes("@") ? session.email : ""),
   };
 });
 

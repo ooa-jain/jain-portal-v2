@@ -1,4 +1,5 @@
 "use server";
+import { getDepartmentNames } from "@/lib/departments";
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -6,7 +7,7 @@ import { z } from "zod";
 import { collections } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { canEditSubmission, getSettings, getSubmission, toObjectId } from "@/lib/data";
-import { LEGACY_CAMPUSES, DEMO_DEPARTMENT, DEPARTMENTS, FREE_EDIT_LIMIT, HOD_CLOSURE_SECTIONS, HOD_SECTIONS } from "@/lib/constants";
+import { LEGACY_CAMPUSES, DEMO_DEPARTMENT, FREE_EDIT_LIMIT, HOD_CLOSURE_SECTIONS, HOD_SECTIONS } from "@/lib/constants";
 import { writeBlockedReason } from "@/lib/access";
 import type { ActionResult } from "@/lib/types";
 import { nowStamp } from "@/lib/utils";
@@ -48,6 +49,10 @@ export async function saveSubmission(
   const parsed = payloadSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Some fields are invalid. Please review the form." };
   const data = parsed.data;
+  // The Office of Academic Affairs reviews readiness and closure; it does not file a new one.
+  if (user.isAdmin && !user.impersonatedBy && !data.id) {
+    return { ok: false, error: "Admins review submissions in Administration → Submissions; departments file them." };
+  }
   // Non-admins with a department always file for that department, whatever the form says.
   if (!user.isAdmin && user.department) data.identity.dept = user.department;
   // The academic year is always the semester's own ("Odd 2026-27" -> "2026-27").
@@ -61,7 +66,7 @@ export async function saveSubmission(
   if (!data.draft) {
     const i = data.identity;
     if (![...settings.campuses, ...LEGACY_CAMPUSES].includes(i.campus)) return { ok: false, error: "Select a campus." };
-    if (!DEPARTMENTS.includes(i.dept) && !(user.isDemo && i.dept === DEMO_DEPARTMENT)) return { ok: false, error: "Select a department." };
+    if (!(await getDepartmentNames()).includes(i.dept) && !(user.isDemo && i.dept === DEMO_DEPARTMENT)) return { ok: false, error: "Select a department." };
     if (!i.hodName || !i.hodEmail) return { ok: false, error: "Enter the HOD name and email." };
     if (!i.semester) return { ok: false, error: "Select the semester." };
   }

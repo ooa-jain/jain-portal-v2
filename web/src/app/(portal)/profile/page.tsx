@@ -4,6 +4,7 @@ import { collections } from "@/lib/db";
 import { str } from "@/lib/utils";
 import { ChangePasswordForm } from "@/components/change-password-form";
 import { DepartmentForm } from "@/components/department-form";
+import { getDepartmentNames } from "@/lib/departments";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { PageHeader } from "@/components/ui/page";
 
@@ -36,7 +37,7 @@ export default async function ProfilePage() {
           </CardContent>
         </Card>
       )}
-      {!user.isFaculty && !user.isDemo && (
+      {!user.isFaculty && !user.isDemo && !user.isAdmin && (
         <Card>
           <CardHeader>
             <CardTitle>Department</CardTitle>
@@ -51,7 +52,7 @@ export default async function ProfilePage() {
                 </span>
               </p>
             ) : (
-              <DepartmentForm current={user.department} />
+              <DepartmentForm current={user.department} departments={await getDepartmentNames()} />
             )}
           </CardContent>
         </Card>

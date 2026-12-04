@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Select } from "@/components/ui/input";
-import { DEPARTMENTS } from "@/lib/constants";
+
 import { semesterLabel } from "@/lib/semester";
 
 function useSetParam() {
@@ -26,12 +26,12 @@ export function SemesterPicker({ value, semesters }: { value: string; semesters:
   );
 }
 
-export function DeptPicker({ value }: { value: string }) {
+export function DeptPicker({ value, departments }: { value: string; departments: string[] }) {
   const set = useSetParam();
   return (
     <Select aria-label="Department" className="w-auto max-w-72 bg-card" value={value} onChange={(e) => set("dept", e.target.value)}>
       <option value="">All departments</option>
-      {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+      {departments.map((d) => <option key={d}>{d}</option>)}
     </Select>
   );
 }

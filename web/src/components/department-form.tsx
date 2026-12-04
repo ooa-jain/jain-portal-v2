@@ -7,9 +7,8 @@ import { toast } from "sonner";
 import { updateDepartment } from "@/app/actions/auth";
 import { Button } from "@/components/ui/button";
 import { Select } from "@/components/ui/input";
-import { DEPARTMENTS } from "@/lib/constants";
 
-export function DepartmentForm({ current }: { current: string }) {
+export function DepartmentForm({ current, departments }: { current: string; departments: string[] }) {
   const router = useRouter();
   const [value, setValue] = useState(current);
   const [pending, startTransition] = useTransition();
@@ -29,7 +28,7 @@ export function DepartmentForm({ current }: { current: string }) {
     >
       <Select aria-label="Your department" value={value} onChange={(e) => setValue(e.target.value)} className="bg-card sm:max-w-md">
         <option value="">Select your department</option>
-        {DEPARTMENTS.map((d) => (
+        {departments.map((d) => (
           <option key={d}>{d}</option>
         ))}
       </Select>

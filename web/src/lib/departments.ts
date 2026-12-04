@@ -239,6 +239,15 @@ export async function markDepartmentSignedIn(key: string) {
   );
 }
 
+/** The address mail for an account goes to: an email key as it is, a department login's HoD email. */
+export async function mailboxFor(accountKey: string): Promise<string> {
+  const key = str(accountKey).trim().toLowerCase();
+  if (key.includes("@")) return key;
+  if (!key) return "";
+  const doc = await collections.users().findOne({ email: key }, { projection: { contact_email: 1 } });
+  return str(doc?.contact_email).toLowerCase();
+}
+
 // ── Activity log ─────────────────────────────────────────────────────
 
 export type Activity = { id: string; at: string; who: string; action: string; target: string };

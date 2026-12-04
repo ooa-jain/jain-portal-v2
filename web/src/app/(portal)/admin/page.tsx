@@ -1,127 +1,219 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { Download } from "lucide-react";
+import { Download, Upload } from "lucide-react";
 import { collections } from "@/lib/db";
-import { getSettings, listAllSubmissions } from "@/lib/data";
-import { listAllIea } from "@/lib/iea";
-import { DEPARTMENTS, FORM_MODULE_KEYS, LISTED_MODULE_KEYS, MODULES, type FormModuleKey } from "@/lib/constants";
+import { getSettings, listFormSubmissions } from "@/lib/data";
+import { listActivity, listDepartments } from "@/lib/departments";
+import { LISTED_MODULE_KEYS, MODULES } from "@/lib/constants";
+import { currentAcademicYear, semesterChoices, semesterLabel } from "@/lib/semester";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Card, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { PageHeader, Stat } from "@/components/ui/page";
+import { Card, CardHeader, CardTitle } from "@/components/ui/card";
+import { EmptyRow, PageHeader, Stat } from "@/components/ui/page";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import type { Submission } from "@/lib/types";
-import { formatDate, formatDeadline, isDeadlinePassed } from "@/lib/utils";
+import { formatDateTime, formatDeadline, isDeadlinePassed } from "@/lib/utils";
+import { SemesterSelect } from "./semester-select";
 
-export const metadata: Metadata = { title: "Admin overview" };
+export const metadata: Metadata = { title: "Admin dashboard" };
 
-export default async function AdminOverviewPage() {
-  const today = new Date().toISOString().slice(0, 10);
-  const [settings, submissions, iea, userCount, activeToday, accessPending, pwa] = await Promise.all([
-    getSettings(),
-    listAllSubmissions(),
-    listAllIea(),
-    collections.users().countDocuments(),
-    collections.users().countDocuments({ last_login: { $regex: `^${today}` } }),
+/** The four stages a department goes through in a semester. */
+const STAGES = [
+  { key: "readiness", label: "Readiness (HoD)" },
+  { key: "readinessFaculty", label: "Readiness faculty responses" },
+  { key: "closure", label: "Closure (HoD)" },
+  { key: "closureFaculty", label: "Closure faculty responses" },
+] as const;
+type StageKey = (typeof STAGES)[number]["key"];
+
+/** The semester running today: July–December is Odd, January–June is Even. */
+function currentSemester(now = new Date()) {
+  return `${now.getMonth() >= 6 ? "Odd" : "Even"} ${currentAcademicYear(now)}`;
+}
+
+function Bar({ value, total }: { value: number; total: number }) {
+  const pct = total ? Math.round((value / total) * 100) : 0;
+  return (
+    <span className="flex items-center gap-3">
+      <span className="block h-1.5 flex-1 rounded-full bg-secondary">
+        <span className="block h-1.5 rounded-full bg-primary" style={{ width: `${pct}%` }} />
+      </span>
+      <span className="w-12 shrink-0 text-right font-mono text-[12px] tabular-nums text-muted-foreground">{value} / {total}</span>
+    </span>
+  );
+}
+
+export default async function AdminDashboardPage({ searchParams }: PageProps<"/admin">) {
+  const params = await searchParams;
+  const settings = await getSettings();
+  const options = semesterChoices(settings.enabled_years, settings.enabled_semesters, new Date(), currentSemester());
+  const semester = typeof params.semester === "string" && options.includes(params.semester) ? params.semester : currentSemester();
+
+  const [departments, submissions, activity, accessPending, editPending, users, facultyPending] = await Promise.all([
+    listDepartments({ active: { $ne: false } }),
+    listFormSubmissions({ "identity.semester": semester }),
+    listActivity(8),
     collections.accessRequests().countDocuments({ status: "pending" }),
-    collections.pwaAnalytics().findOne({ _id: "pwa_stats" }),
+    collections.submissions().countDocuments({ "edit_request.status": "pending" }),
+    collections.users().estimatedDocumentCount(),
+    collections.facultySubmissions().countDocuments({ semester, hod_review_status: "pending" }),
   ]);
-  const final = submissions.filter((s) => !s._draft);
-  const editPending = submissions.filter((s) => s.edit_request?.status === "pending").length;
 
-  // Latest submission per department and module (list is newest first); a final one beats a newer draft.
-  const coverage = new Map<string, Partial<Record<FormModuleKey, Submission>>>();
+  // Which stages each department has reached this semester (a final submission counts; a draft does not).
+  const reached = new Map<string, Set<StageKey>>();
   for (const sub of submissions) {
-    if (!sub.identity.dept) continue;
-    const row = coverage.get(sub.identity.dept) ?? {};
-    const existing = row[sub.form_type];
-    if (!existing || (existing._draft && !sub._draft)) row[sub.form_type] = sub;
-    coverage.set(sub.identity.dept, row);
+    const stages = reached.get(sub.identity.dept) ?? new Set<StageKey>();
+    if (!sub._draft) stages.add(sub.form_type);
+    if ((sub.faculty_submission_count ?? 0) > 0) stages.add(sub.form_type === "readiness" ? "readinessFaculty" : "closureFaculty");
+    reached.set(sub.identity.dept, stages);
   }
-  const departments = [...new Set([...DEPARTMENTS, ...coverage.keys()])];
-  const covered = (key: FormModuleKey) => departments.filter((d) => coverage.get(d)?.[key] && !coverage.get(d)![key]!._draft).length;
+  const progress = (name: string) => reached.get(name)?.size ?? 0;
+  const complete = departments.filter((d) => progress(d.name) === STAGES.length).length;
+  const started = departments.filter((d) => progress(d.name) > 0 && progress(d.name) < STAGES.length).length;
+  const campuses = [...new Set(departments.map((d) => d.campus))].filter(Boolean);
+  const otherDepts = [...reached.keys()].filter((name) => !departments.some((d) => d.name === name));
 
   return (
     <>
       <PageHeader
-        title="Administration overview"
-        description="Submission status across the university."
+        eyebrow="Office of Academic Affairs"
+        title="Semester Readiness & Closure"
+        description={`Where every department stands for the ${semesterLabel(semester)}, across Bengaluru and Kochi.`}
         actions={
-          <Button variant="outline" asChild>
-            <a href="/api/admin/export-all" download><Download />Export readiness and closure (Excel)</a>
-          </Button>
+          <>
+            <SemesterSelect value={semester} options={options} />
+            <Button variant="outline" asChild>
+              <a href="/api/admin/export-all" download><Download />Export institution Excel</a>
+            </Button>
+            <Button asChild><Link href="/admin/departments"><Upload />Departments &amp; logins</Link></Button>
+          </>
         }
       />
+
       <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-        <Stat label="Readiness" value={final.filter((s) => s.form_type === "readiness").length} tone="success" hint="Submitted" />
-        <Stat label="Closure" value={final.filter((s) => s.form_type === "closure").length} tone="success" hint="Submitted" />
-        <Stat label="Drafts" value={submissions.length - final.length} tone="warning" hint="Readiness and closure" />
-        <Stat label="Faculty responses" value={submissions.reduce((n, s) => n + (s.faculty_submission_count ?? 0), 0)} />
-        <Stat label="Users" value={userCount} hint={`${activeToday} signed in today`} />
-        <Stat label="Open requests" value={accessPending + editPending} tone={accessPending + editPending ? "danger" : "default"} hint={<Link href="/admin/requests" className="underline">Review</Link>} />
-        <Stat label="App installs" value={Number(pwa?.installs) || 0} hint={`${Number(pwa?.launches) || 0} launches`} />
+        <Stat label="Departments" value={departments.length} hint="Active logins" />
+        <Stat label="Complete" value={complete} tone="success" hint="All four stages in" progress={departments.length ? (complete / departments.length) * 100 : 0} />
+        <Stat label="In progress" value={started} tone="warning" hint="Started, not finished" />
+        <Stat label="Not started" value={departments.length - complete - started} tone="danger" hint="Nothing in for this semester" />
       </div>
 
-      <Card>
-        <CardHeader><CardTitle>Module windows</CardTitle></CardHeader>
-        <Table>
-          <THead><tr><TH>Module</TH><TH>State</TH><TH>Deadline (IST)</TH><TH>Departments submitted</TH></tr></THead>
-          <TBody>
-            {LISTED_MODULE_KEYS.map((key) => {
-              const meta = MODULES[key];
-              const deadline = settings[meta.deadlineKey];
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle>By campus</CardTitle></CardHeader>
+          <div className="flex flex-col gap-4 px-6 pb-6">
+            {campuses.length === 0 && <p className="text-sm text-muted-foreground">Import the department logins to see campuses here.</p>}
+            {campuses.map((campus) => {
+              const inCampus = departments.filter((d) => d.campus === campus);
               return (
-                <TR key={key}>
-                  <TD className="font-semibold text-primary">{meta.label}</TD>
-                  <TD>
-                    {!settings[meta.enabledKey] ? <Badge variant="muted">Switched off</Badge>
-                      : isDeadlinePassed(deadline) ? <Badge variant="destructive">Deadline passed</Badge>
-                      : <Badge variant="success">Open</Badge>}
-                  </TD>
-                  <TD>{deadline ? formatDeadline(deadline) : "No deadline"}</TD>
-                  <TD className="tabular-nums">
-                    {key === "iea"
-                      ? `${new Set(iea.filter((s) => s.submitted).map((s) => s.department)).size} (IEA departments)`
-                      : `${covered(key)} of ${departments.length}`}
-                  </TD>
-                </TR>
+                <div key={campus}>
+                  <p className="mb-1.5 text-sm font-semibold">{campus} <span className="font-normal text-muted-foreground">· complete</span></p>
+                  <Bar value={inCampus.filter((d) => progress(d.name) === STAGES.length).length} total={inCampus.length} />
+                </div>
               );
             })}
-          </TBody>
-        </Table>
-      </Card>
+          </div>
+        </Card>
+        <Card>
+          <CardHeader><CardTitle>Stage completion</CardTitle></CardHeader>
+          <div className="flex flex-col gap-3 px-6 pb-6">
+            {STAGES.map((stage) => (
+              <div key={stage.key} className="grid grid-cols-[minmax(0,13rem)_1fr] items-center gap-3 text-[13px]">
+                <span>{stage.label}</span>
+                <Bar value={departments.filter((d) => reached.get(d.name)?.has(stage.key)).length} total={departments.length} />
+              </div>
+            ))}
+          </div>
+        </Card>
+      </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle>Department status</CardTitle>
-          <CardDescription>Latest readiness and closure submission from each department.</CardDescription>
+      <Card className="overflow-hidden">
+        <CardHeader className="flex-row items-center justify-between">
+          <CardTitle>Departments</CardTitle>
+          <Button variant="outline" size="sm" asChild><Link href="/admin/departments">Manage</Link></Button>
         </CardHeader>
         <Table>
-          <THead><tr><TH>Department</TH>{FORM_MODULE_KEYS.map((k) => <TH key={k}>{MODULES[k].label}</TH>)}</tr></THead>
+          <THead><tr><TH>Department</TH><TH>School</TH><TH>Campus</TH><TH>Progress</TH><TH>Stages in</TH><TH /></tr></THead>
           <TBody>
-            {departments.map((dept) => (
-              <TR key={dept}>
-                <TD className="font-medium">{dept}</TD>
-                {FORM_MODULE_KEYS.map((key) => {
-                  const sub = coverage.get(dept)?.[key];
-                  return (
-                    <TD key={key}>
-                      {sub ? (
-                        <Link href={`/${key}/form/${sub._id}`} className="inline-flex items-center gap-2 hover:underline">
-                          <Badge variant={sub._draft ? "warning" : "success"}>{sub._draft ? "Draft" : "Submitted"}</Badge>
-                          <span className="text-xs text-muted-foreground">{sub.identity.semester} · {formatDate(sub.timestamp)}</span>
-                        </Link>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">Not started</span>
-                      )}
+            {departments.length === 0 ? (
+              <EmptyRow colSpan={6}>No departments yet. Open Departments &amp; logins and import the credential sheet.</EmptyRow>
+            ) : (
+              departments.map((d) => {
+                const stages = reached.get(d.name) ?? new Set<StageKey>();
+                return (
+                  <TR key={d.key}>
+                    <TD>
+                      <span className="block font-semibold">{d.name}</span>
+                      <span className="block font-mono text-[11.5px] text-muted-foreground">{d.username}</span>
                     </TD>
-                  );
-                })}
-              </TR>
-            ))}
+                    <TD className="text-[13px]">{d.school || "—"}</TD>
+                    <TD><Badge variant={d.campus === "Kochi" ? "warning" : "default"}>{d.campus}</Badge></TD>
+                    <TD className="min-w-40"><Bar value={stages.size} total={STAGES.length} /></TD>
+                    <TD className="text-[12px] text-muted-foreground">{STAGES.filter((s) => stages.has(s.key)).map((s) => s.label).join(", ") || "—"}</TD>
+                    <TD className="text-right">
+                      <Button variant="outline" size="sm" asChild><Link href={`/admin/departments/${encodeURIComponent(d.key)}`}>Open</Link></Button>
+                    </TD>
+                  </TR>
+                );
+              })
+            )}
           </TBody>
         </Table>
+        {otherDepts.length > 0 && (
+          <p className="border-t px-6 py-3 text-[12.5px] text-muted-foreground">
+            Also filed this semester by departments without a login: {otherDepts.join(", ")}.
+          </p>
+        )}
       </Card>
+
+      <div className="grid gap-4 lg:grid-cols-[1fr_22rem]">
+        <Card className="overflow-hidden">
+          <CardHeader className="flex-row items-center justify-between">
+            <CardTitle>Recent activity</CardTitle>
+            <Link href="/admin/activity" className="text-sm text-link hover:underline">Full log</Link>
+          </CardHeader>
+          <Table>
+            <THead><tr><TH>When</TH><TH>Who</TH><TH>Action</TH><TH>Detail</TH></tr></THead>
+            <TBody>
+              {activity.length === 0 ? <EmptyRow colSpan={4}>No activity yet.</EmptyRow> : activity.map((a) => (
+                <TR key={a.id}>
+                  <TD className="whitespace-nowrap font-mono text-[12px]">{formatDateTime(a.at)}</TD>
+                  <TD className="text-[13px]">{a.who}</TD>
+                  <TD><Badge variant={a.action === "login.failed" ? "destructive" : "muted"}>{a.action}</Badge></TD>
+                  <TD className="text-[12.5px] text-muted-foreground">{a.target || "—"}</TD>
+                </TR>
+              ))}
+            </TBody>
+          </Table>
+        </Card>
+
+        <div className="flex flex-col gap-4">
+          <Card>
+            <CardHeader><CardTitle>Module windows</CardTitle></CardHeader>
+            <ul className="flex flex-col gap-3 px-6 pb-6 text-sm">
+              {LISTED_MODULE_KEYS.map((key) => {
+                const meta = MODULES[key];
+                const deadline = settings[meta.deadlineKey];
+                return (
+                  <li key={key} className="flex items-center justify-between gap-2">
+                    <span>
+                      <span className="block font-medium">{meta.label}</span>
+                      <span className="block text-xs text-muted-foreground">{deadline ? formatDeadline(deadline) : "No deadline"}</span>
+                    </span>
+                    {!settings[meta.enabledKey] ? <Badge variant="muted">Off</Badge>
+                      : isDeadlinePassed(deadline) ? <Badge variant="destructive">Closed</Badge>
+                      : <Badge variant="success">Open</Badge>}
+                  </li>
+                );
+              })}
+            </ul>
+          </Card>
+          <div className="grid grid-cols-2 gap-3">
+            <Stat label="Open requests" value={accessPending + editPending} tone={accessPending + editPending ? "danger" : "default"} hint={<Link href="/admin/requests" className="underline">Review</Link>} />
+            <Stat label="Awaiting HoD" value={facultyPending} hint={<Link href="/analysis?status=pending" className="underline">Faculty responses</Link>} />
+            <Stat label="Accounts" value={users} hint={<Link href="/admin/users" className="underline">Users</Link>} />
+            <Stat label="Filed" value={submissions.filter((s) => !s._draft).length} hint="This semester" />
+          </div>
+        </div>
+      </div>
     </>
   );
 }

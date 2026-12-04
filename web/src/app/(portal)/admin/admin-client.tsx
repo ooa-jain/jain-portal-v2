@@ -19,7 +19,7 @@ import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { EmptyRow, Notice } from "@/components/ui/page";
 import { Switch } from "@/components/ui/switch";
 import { Table, TBody, TD, TH, THead, TR } from "@/components/ui/table";
-import { DEPARTMENTS, IEA_SCHOOLS, IEA_YEARS, MODULES, MODULE_KEYS, FORM_MODULE_KEYS } from "@/lib/constants";
+import { IEA_SCHOOLS, IEA_YEARS, MODULES, MODULE_KEYS, FORM_MODULE_KEYS } from "@/lib/constants";
 import type { AccessRequest, ActionResult, GlobalSettings, IeaSubmission, PortalNotification, PortalUser, Submission } from "@/lib/types";
 import { formatDateTime } from "@/lib/utils";
 
@@ -263,7 +263,7 @@ function PasswordChoice({ mode, setMode, password, setPassword, noneLabel }: {
   );
 }
 
-function AddUserDialog() {
+function AddUserDialog({ departments }: { departments: string[] }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const empty = { name: "", email: "", department: "", isAdmin: false, isFaculty: false };
@@ -313,7 +313,7 @@ function AddUserDialog() {
             <Field label="Department">
               <Select value={form.department} onChange={(e) => setForm({ ...form, department: e.target.value })}>
                 <option value="">Let them choose at first sign-in</option>
-                {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+                {departments.map((d) => <option key={d}>{d}</option>)}
               </Select>
             </Field>
             <PasswordChoice mode={mode} setMode={setMode} password={password} setPassword={setPassword} noneLabel="No password (Google only)" />
@@ -404,7 +404,9 @@ export function UsersAdmin({
   initialRole,
   currentEmail,
   fixedAdmins,
+  departments,
 }: {
+  departments: string[];
   users: PortalUser[];
   total: number;
   page: number;
@@ -463,7 +465,7 @@ export function UsersAdmin({
           {searching && <Loader2 className="size-3.5 animate-spin" />}
           {total === 0 ? "0 users" : `${(page - 1) * pageSize + 1}–${(page - 1) * pageSize + users.length} of ${total.toLocaleString("en-IN")}`}
         </span>
-        <span className="ml-auto"><AddUserDialog /></span>
+        <span className="ml-auto"><AddUserDialog departments={departments} /></span>
       </div>
       <Table>
         <THead>
@@ -657,8 +659,8 @@ export function RequestsAdmin({ access, edits }: { access: AccessRequest[]; edit
 // ── Notifications and reminders ─────────────────────────────────────
 
 export function NotificationsAdmin({
-  notifications, mailEnabled, cronEnabled,
-}: { notifications: PortalNotification[]; mailEnabled: boolean; cronEnabled: boolean }) {
+  notifications, mailEnabled, cronEnabled, departments,
+}: { notifications: PortalNotification[]; mailEnabled: boolean; cronEnabled: boolean; departments: string[] }) {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [target, setTarget] = useState("all_pending");
@@ -712,7 +714,7 @@ export function NotificationsAdmin({
             <Field label="Department" required>
               <Select value={department} onChange={(e) => setDepartment(e.target.value)}>
                 <option value="">Select department</option>
-                {DEPARTMENTS.map((d) => <option key={d}>{d}</option>)}
+                {departments.map((d) => <option key={d}>{d}</option>)}
               </Select>
             </Field>
           )}

@@ -6,6 +6,7 @@ import { FREE_EDIT_LIMIT } from "@/lib/constants";
 import { env } from "@/lib/env";
 import { SubmissionWizard } from "@/components/submission-wizard";
 import { semesterChoices } from "@/lib/semester";
+import { getDepartmentNames } from "@/lib/departments";
 
 export function generateStaticParams() {
   return [{ module: "readiness", id: [] }, { module: "closure", id: [] }];
@@ -24,6 +25,9 @@ export default async function FormPage({ params, searchParams }: PageProps<"/[mo
   if (id) {
     submission = await getSubmission(id);
     if (!submission || submission.form_type !== module || !canViewSubmission(user, submission)) notFound();
+  } else if (user.isAdmin) {
+    // Admins open departments' submissions to review them; they do not start their own.
+    redirect(`/admin/submissions?module=${module}`);
   } else if (!access.canWrite) {
     // No new submissions after the deadline without late access.
     redirect(`/${module}`);
@@ -54,7 +58,8 @@ export default async function FormPage({ params, searchParams }: PageProps<"/[mo
       isAdmin={user.isAdmin}
       semesterChoices={semesterChoices(settings.enabled_years, settings.enabled_semesters)}
       campuses={settings.campuses}
-      defaults={{ name: user.name, email: user.email, department: user.department }}
+      departments={await getDepartmentNames()}
+      defaults={{ name: user.name, email: user.contactEmail, department: user.department }}
       mailEnabled={env.mail !== null}
       initialStep={Number.isInteger(stepParam) ? stepParam - 1 : 0}
     />

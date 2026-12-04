@@ -1,10 +1,11 @@
 import path from "node:path";
+import { getDepartmentNames } from "@/lib/departments";
 import { getCurrentUser } from "@/lib/auth";
 import { collections } from "@/lib/db";
 import { checkDocument } from "@/lib/doc-check";
 import { ensureDocumentIndexes, sha256, storeFile } from "@/lib/doc-store";
 import { canChangeDocument, normalizeDocument } from "@/lib/documents";
-import { DEPARTMENTS, DOC_EXTENSIONS, DOC_MAX_BYTES, docType } from "@/lib/constants";
+import { DOC_EXTENSIONS, DOC_MAX_BYTES, docType } from "@/lib/constants";
 import { nowStamp, str } from "@/lib/utils";
 
 const MIME: Record<string, string> = {
@@ -53,7 +54,7 @@ async function upload(request: Request) {
   const file = form.get("file");
 
   if (!dept) return fail("Set your department on the Home page before uploading.");
-  if (user.isAdmin && !DEPARTMENTS.includes(dept)) return fail("Choose a department.");
+  if (user.isAdmin && !(await getDepartmentNames()).includes(dept)) return fail("Choose a department.");
   const type = docType(typeKey);
   if (!type) return fail("Choose a document type.");
   if (!courseCode || !/^[A-Z0-9][A-Z0-9-]{1,39}$/.test(courseCode)) return fail("Enter a valid course code, e.g. 22CSE301.");

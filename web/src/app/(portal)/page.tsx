@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import Link from "next/link";
 import { ArrowRight, Check, FileText } from "lucide-react";
 import { requireUser } from "@/lib/auth";
@@ -29,6 +30,8 @@ function semesterLabel(semester: string, acYear: string) {
 /** Home: where you left off, your readiness and closure submissions, and the latest uploads. */
 export default async function DashboardPage() {
   const user = await requireUser();
+  // The Office of Academic Affairs starts on its overview; it does not file readiness or closure.
+  if (user.isAdmin) redirect("/admin");
   if (user.isFaculty) return <FacultyHome user={user} />;
 
   const [access, submissions, settings, docs] = await Promise.all([

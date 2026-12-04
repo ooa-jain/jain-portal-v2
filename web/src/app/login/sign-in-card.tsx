@@ -36,7 +36,7 @@ export function SignInCard({ domain, demo, next = "" }: { domain: string; demo: 
     const email = String(form.get("email") ?? "");
     const password = String(form.get("password") ?? "");
     if (!email || !password) {
-      setError("Enter your email and password.");
+      setError("Enter your username or email, and your password.");
       return;
     }
     go("password", () => signInWithPassword(email, password, form.get("rememberMe") === "on", next));
@@ -50,8 +50,8 @@ export function SignInCard({ domain, demo, next = "" }: { domain: string; demo: 
           Welcome to <span className="font-semibold">Jain OOA Portal</span>
         </span>
       }
-      description="Sign in with your university email and the password issued by the Office of Academic Affairs."
-      emailPlaceholder={`name@${domain}`}
+      description="Departments sign in with the username and password issued by the Office of Academic Affairs (e.g. BNG_sos_btg). Faculty and staff use their university email."
+      emailPlaceholder={`BNG_sos_btg or name@${domain}`}
       heroImageSrc="/login/campus-poster.jpg"
       heroVideoSrc="/login/campus.mp4"
       heroOverlay={<Image src="/brand/jain-logo-light.png" alt="" width={900} height={223} className="h-11 w-auto drop-shadow-[0_2px_10px_rgba(0,0,0,.35)]" />}

@@ -6,11 +6,12 @@ import { collections } from "@/lib/db";
 import { getCurrentUser, isAdminEmail, isAllowedEmail, verifyFirebaseToken } from "@/lib/auth";
 import { destroySession } from "@/lib/session";
 import { env } from "@/lib/env";
-import { DEMO_ACCOUNTS, DEMO_DEPARTMENT, DEPARTMENTS, type DemoRole } from "@/lib/constants";
+import { DEMO_ACCOUNTS, DEMO_DEPARTMENT, type DemoRole } from "@/lib/constants";
 import type { ActionResult } from "@/lib/types";
 import { startSessionFor } from "@/lib/login";
 import { DUMMY_HASH, hashPassword, passwordProblem, verifyPassword } from "@/lib/password";
 import { nowStamp, str } from "@/lib/utils";
+import { getDepartmentNames, logActivity, markDepartmentSignedIn } from "@/lib/departments";
 
 export async function signInWithGoogle(idToken: string): Promise<ActionResult<{ redirectTo: string }>> {
   // Google sign-in is off: it would let any university Google account create a login.
@@ -39,6 +40,8 @@ export async function signInWithGoogle(idToken: string): Promise<ActionResult<{ 
 }
 
 export async function signOut() {
+  const user = await getCurrentUser();
+  if (user) await logActivity(user.email, "logout");
   await destroySession();
   redirect("/login");
 }
@@ -52,7 +55,7 @@ export async function updateDepartment(department: string): Promise<ActionResult
   if (!user.isAdmin) {
     return { ok: false, error: "Only the Office of Academic Affairs can set your department. Please ask them." };
   }
-  if (!DEPARTMENTS.includes(department)) return { ok: false, error: "Choose a department from the list." };
+  if (!(await getDepartmentNames()).includes(department)) return { ok: false, error: "Choose a department from the list." };
 
   await collections
     .users()
@@ -64,7 +67,11 @@ export async function updateDepartment(department: string): Promise<ActionResult
 const MAX_FAILURES = 5;
 const LOCK_MINUTES = 15;
 
-/** Email + password sign-in, for accounts that have a password (set by an admin, or carried over from the old portal). */
+/**
+ * Password sign-in. Departments sign in with their username (the department
+ * code, e.g. "BNG_sos_btg"); people sign in with their email. Both are stored
+ * lower-case in `users.email`.
+ */
 export async function signInWithPassword(
   emailInput: string,
   password: string,
@@ -72,8 +79,8 @@ export async function signInWithPassword(
   next = "",
 ): Promise<ActionResult<{ redirectTo: string }>> {
   const email = str(emailInput).trim().toLowerCase();
-  if (!email || !password) return { ok: false, error: "Enter your email and password." };
-  if (password.length > 200) return { ok: false, error: "Email or password is incorrect." };
+  if (!email || !password) return { ok: false, error: "Enter your username or email, and your password." };
+  if (password.length > 200 || email.length > 200) return { ok: false, error: "Username or password is incorrect." };
 
   const users = collections.users();
   const user = await users.findOne({ email });
@@ -97,13 +104,16 @@ export async function signInWithPassword(
           : { $set: { failed_logins: failures } },
       );
     }
+    await logActivity(email, "login.failed");
     if (user && !stored) {
       return { ok: false, error: "This account has no password yet. Ask the Office of Academic Affairs to set one." };
     }
-    return { ok: false, error: "Email or password is incorrect." };
+    return { ok: false, error: "Username or password is incorrect." };
   }
 
   await users.updateOne({ _id: user._id }, { $set: { failed_logins: 0, lock_until: null } });
+  if (user.kind === "department") await markDepartmentSignedIn(email);
+  await logActivity(email, "login.ok");
   await startSessionFor({ email, name: str(user.name) || email.split("@")[0], picture: "" }, remember);
   // Only same-site paths, e.g. back to the checklist link the user came from.
   if (/^\/(?!\/)[\w\-./?=&%]*$/.test(next)) return { ok: true, redirectTo: next };

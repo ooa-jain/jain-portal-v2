@@ -16,7 +16,6 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/page";
 import {
-  DEPARTMENTS,
   HOD_CLOSURE_SECTIONS,
   HOD_SECTIONS,
   MID_SEM_ITEM_ID,
@@ -52,6 +51,8 @@ export type WizardProps = {
   defaults: { name: string; email: string; department: string };
   mailEnabled: boolean;
   initialStep?: number;
+  /** Department names the form offers (department master + built-in list). */
+  departments: string[];
   /** Why the form is read-only, when the user owns it but may not change it right now. */
   lockReason?: "deadline" | "edit-limit" | null;
   isAdmin?: boolean;
@@ -68,7 +69,7 @@ function today() {
 }
 
 export function SubmissionWizard(props: WizardProps) {
-  const { module, submission, faculty, canEdit, semesterChoices, campuses, defaults, mailEnabled, initialStep = 0, lockReason = null, isAdmin = false } = props;
+  const { module, submission, faculty, canEdit, semesterChoices, campuses, departments, defaults, mailEnabled, initialStep = 0, lockReason = null, isAdmin = false } = props;
   const router = useRouter();
   const meta = MODULES[module];
   const steps = [
@@ -308,9 +309,9 @@ export function SubmissionWizard(props: WizardProps) {
                 </Select>
               </Field>
               <Field label="Department" required>
-                <Select value={identity.dept} onChange={(e) => setField("dept", e.target.value)}>
+                <Select value={identity.dept} disabled={!isAdmin && Boolean(defaults.department)} onChange={(e) => setField("dept", e.target.value)}>
                   <option value="">Select department</option>
-                  {(identity.dept && !DEPARTMENTS.includes(identity.dept) ? [identity.dept, ...DEPARTMENTS] : DEPARTMENTS).map((d) => (
+                  {(identity.dept && !departments.includes(identity.dept) ? [identity.dept, ...departments] : departments).map((d) => (
                     <option key={d}>{d}</option>
                   ))}
                 </Select>

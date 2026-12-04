@@ -9,15 +9,17 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
   const [settings, notifications] = await Promise.all([getSettings(), listNotifications(10)]);
 
-  const workspace: NavGroup = { title: "Workspace", items: [{ href: "/", label: "Home", icon: "dashboard" }] };
+  // The Office of Academic Affairs reviews readiness and closure (Administration → Submissions);
+  // it never files them, so admins get no Home or module entries here.
+  const workspace: NavGroup = { title: "Workspace", items: user.isAdmin ? [] : [{ href: "/", label: "Home", icon: "dashboard" }] };
   for (const key of LISTED_MODULE_KEYS) {
-    if (moduleAccess(user, settings, key).open) {
+    if (!user.isAdmin && moduleAccess(user, settings, key).open) {
       workspace.items.push({ href: MODULES[key].href, label: MODULES[key].label, icon: key });
     }
   }
   // Innovation & Emerging Areas is not in the menu; it opens only from its address.
   // Hidden items still name the tab when one of its pages is open.
-  if (!user.isFaculty) {
+  if (!user.isFaculty && !user.isAdmin) {
     workspace.items.push({ href: MODULES.iea.href, label: MODULES.iea.label, icon: "iea", hidden: true });
   }
   // The latest academic year offered in forms, e.g. "2027-28" -> "2027–28".
@@ -69,15 +71,19 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
     groups.push({
       title: "Administration",
       items: [
-        { href: "/admin", label: "Overview", icon: "admin" },
+        { href: "/admin", label: "Dashboard", icon: "admin" },
+        { href: "/admin/departments", label: "Departments", icon: "departments" },
         { href: "/admin/submissions", label: "Submissions", icon: "submissions" },
         { href: "/admin/iea", label: "IEA Submissions", icon: "iea", hidden: true },
         { href: "/admin/users", label: "Users & Access", icon: "users" },
         { href: "/admin/requests", label: "Requests", icon: "requests", badge: accessPending + editPending },
         { href: "/admin/notifications", label: "Notifications", icon: "notifications" },
         { href: "/admin/settings", label: "Settings", icon: "settings" },
+        { href: "/admin/activity", label: "Activity log", icon: "activity" },
       ],
     });
+    // The Office works from Administration, so it comes first.
+    groups.unshift(groups.pop()!);
   }
 
   return (

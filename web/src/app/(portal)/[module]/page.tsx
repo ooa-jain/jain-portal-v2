@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Plus } from "lucide-react";
@@ -24,6 +25,8 @@ export async function generateMetadata({ params }: PageProps<"/[module]">): Prom
 export default async function ModulePage({ params }: PageProps<"/[module]">) {
   const { module: segment } = await params;
   const { module, user, access } = await requireFormModule(segment);
+  // Admins review submissions; they do not file them.
+  if (user.isAdmin) redirect(`/admin/submissions?module=${module}`);
   const meta = MODULES[module];
   const submissions = await listMySubmissions(user, module);
   const final = submissions.filter((s) => !s._draft).length;

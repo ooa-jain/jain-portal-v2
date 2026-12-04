@@ -6,7 +6,8 @@ import { z } from "zod";
 import { collections } from "@/lib/db";
 import { getCurrentUser, isAdminEmail } from "@/lib/auth";
 import { addNotification, getSettings, toObjectId } from "@/lib/data";
-import { DEPARTMENTS, LISTED_MODULE_KEYS, MODULES, MODULE_KEYS, isModuleKey, moduleFromLabel, type ModuleKey } from "@/lib/constants";
+import { getDepartmentNames, mailboxFor } from "@/lib/departments";
+import { LISTED_MODULE_KEYS, MODULES, MODULE_KEYS, isModuleKey, moduleFromLabel, type ModuleKey } from "@/lib/constants";
 import { env } from "@/lib/env";
 import { esc, sendEmail } from "@/lib/mail";
 import { allRecipients, remindPending } from "@/lib/reminders";
@@ -122,7 +123,7 @@ export async function saveUser(input: z.input<typeof userSchema>): Promise<Actio
   const parsed = userSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Enter a name and a valid email address." };
   const data = parsed.data;
-  if (data.department && !DEPARTMENTS.includes(data.department)) {
+  if (data.department && !(await getDepartmentNames()).includes(data.department)) {
     return { ok: false, error: "Choose a department from the list." };
   }
   if (!data.email.endsWith(`@${env.allowedDomain}`) && !env.adminEmails.has(data.email)) {
@@ -275,7 +276,7 @@ export async function approveEdit(submissionId: string): Promise<ActionResult> {
   if (!result) return { ok: false, error: "Submission not found." };
   revalidatePath("/", "layout");
   const identity = (result.identity ?? {}) as Record<string, unknown>;
-  const to = str(identity.submitterEmail);
+  const to = await mailboxFor(str(identity.submitterEmail));
   const meta = MODULES[str(result.form_type) as ModuleKey];
   if (to && meta) {
     await sendEmail(

@@ -1,9 +1,10 @@
 import type { Metadata } from "next";
+import { getDepartmentNames } from "@/lib/departments";
 import { requireUser } from "@/lib/auth";
 import { getSettings } from "@/lib/data";
 import { collections } from "@/lib/db";
 import { ALL_DEPTS_LIMIT, knownCourses, listDocuments, scopeFilter } from "@/lib/documents";
-import { DEPARTMENTS } from "@/lib/constants";
+
 import { PageHeader } from "@/components/ui/page";
 import { DocumentLibrary } from "@/components/document-library";
 
@@ -13,6 +14,7 @@ export default async function DocumentsPage({ searchParams }: PageProps<"/docume
   const user = await requireUser();
   const params = await searchParams;
   const deptParam = typeof params.dept === "string" ? params.dept : "";
+  const DEPARTMENTS = await getDepartmentNames();
   const dept = user.isAdmin ? (DEPARTMENTS.includes(deptParam) ? deptParam : "") : user.department;
 
   const scope = user.isAdmin && !dept ? {} : scopeFilter(user, dept || undefined);
