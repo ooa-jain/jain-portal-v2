@@ -87,7 +87,37 @@ export function moduleFromLabel(label: string): ModuleMeta | null {
  * Each Bengaluru campus is listed on its own; "Bangalore" is kept only so older
  * submissions that used it still read and filter correctly.
  */
-export const DEFAULT_CAMPUSES = ["Bengaluru – Jayanagar", "Bengaluru – JC Road", "Bengaluru – Lalbagh Road", "Kochi", "Online", "ODL"];
+export const DEFAULT_CAMPUSES = [
+  "Bengaluru – Banashankari",
+  "Bengaluru – Jayanagar",
+  "Bengaluru – JC Road",
+  "Bengaluru – JP Nagar",
+  "Bengaluru – Lalbagh Road",
+  "Bengaluru – Seshadri Road",
+  "Bengaluru – Shankar Mutt",
+  "Bengaluru – Whitefield",
+  "Bengaluru – Yelahanka",
+  "Kochi",
+  "Online",
+  "ODL",
+];
+/** Bump when DEFAULT_CAMPUSES gains entries, so a list saved earlier in Settings gets them too. */
+export const CAMPUS_DEFAULTS_VERSION = 2;
+/** "Bengaluru – Jayanagar": the city, this separator, then the location. */
+export const CAMPUS_SEP = " – ";
+
+export function splitCampus(value: string): { city: string; location: string } {
+  const at = value.indexOf(CAMPUS_SEP);
+  return at < 0 ? { city: value, location: "" } : { city: value.slice(0, at), location: value.slice(at + CAMPUS_SEP.length) };
+}
+
+/** A location typed under "Other" for a city that has locations, e.g. "Bengaluru – Hebbal". */
+export function isCustomCampus(value: string, known: string[]): boolean {
+  const { city, location } = splitCampus(value);
+  if (!location) return false;
+  const cityHasLocations = known.some((c) => c.startsWith(city + CAMPUS_SEP));
+  return cityHasLocations && /^[\p{L}\p{N}][\p{L}\p{N} .,'&()\/-]{1,59}$/u.test(location);
+}
 export const LEGACY_CAMPUSES = ["Bangalore"];
 /** @deprecated use settings.campuses; kept for code that has no settings at hand. */
 export const CAMPUSES = [...DEFAULT_CAMPUSES, ...LEGACY_CAMPUSES];

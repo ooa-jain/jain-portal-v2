@@ -3,6 +3,7 @@ import { cache } from "react";
 import { ObjectId, type Document, type Filter } from "mongodb";
 import { collections } from "./db";
 import {
+  CAMPUS_DEFAULTS_VERSION,
   DEFAULT_CAMPUSES,
   DEFAULT_SEMESTERS,
   DEFAULT_YEARS,
@@ -41,7 +42,11 @@ export const getSettings = cache(async (): Promise<GlobalSettings> => {
     iea_deadline: str(doc.iea_deadline),
     enabled_years: list(doc.enabled_years, DEFAULT_YEARS),
     enabled_semesters: list(doc.enabled_semesters, DEFAULT_SEMESTERS),
-    campuses: list(doc.campuses, DEFAULT_CAMPUSES),
+    // A list saved before new default campuses were added gets them too (until Settings is saved again).
+    campuses:
+      Array.isArray(doc.campuses) && doc.campus_defaults_v !== CAMPUS_DEFAULTS_VERSION
+        ? [...new Set([...list(doc.campuses, []), ...DEFAULT_CAMPUSES])]
+        : list(doc.campuses, DEFAULT_CAMPUSES),
     admin_emails: list(doc.admin_emails, []).map((e) => e.toLowerCase()),
   };
 });

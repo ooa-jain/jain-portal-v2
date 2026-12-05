@@ -7,7 +7,7 @@ import { z } from "zod";
 import { collections } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { canEditSubmission, getSettings, getSubmission, toObjectId } from "@/lib/data";
-import { LEGACY_CAMPUSES, DEMO_DEPARTMENT, FREE_EDIT_LIMIT, HOD_CLOSURE_SECTIONS, HOD_SECTIONS } from "@/lib/constants";
+import { isCustomCampus, LEGACY_CAMPUSES, DEMO_DEPARTMENT, FREE_EDIT_LIMIT, HOD_CLOSURE_SECTIONS, HOD_SECTIONS } from "@/lib/constants";
 import { writeBlockedReason } from "@/lib/access";
 import type { ActionResult } from "@/lib/types";
 import { nowStamp } from "@/lib/utils";
@@ -65,7 +65,7 @@ export async function saveSubmission(
   // A final submission needs the identifying details; a draft can be partial.
   if (!data.draft) {
     const i = data.identity;
-    if (![...settings.campuses, ...LEGACY_CAMPUSES].includes(i.campus)) return { ok: false, error: "Select a campus." };
+    if (![...settings.campuses, ...LEGACY_CAMPUSES].includes(i.campus) && !isCustomCampus(i.campus, settings.campuses)) return { ok: false, error: "Select a campus." };
     if (!(await getDepartmentNames()).includes(i.dept) && !(user.isDemo && i.dept === DEMO_DEPARTMENT)) return { ok: false, error: "Select a department." };
     if (!i.hodName || !i.hodEmail) return { ok: false, error: "Enter the HOD name and email." };
     if (!i.semester) return { ok: false, error: "Select the semester." };

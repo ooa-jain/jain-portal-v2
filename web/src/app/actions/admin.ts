@@ -7,7 +7,7 @@ import { collections } from "@/lib/db";
 import { getCurrentUser, isAdminEmail } from "@/lib/auth";
 import { addNotification, getSettings, toObjectId } from "@/lib/data";
 import { getDepartmentNames, mailboxFor } from "@/lib/departments";
-import { LISTED_MODULE_KEYS, MODULES, MODULE_KEYS, isModuleKey, moduleFromLabel, type ModuleKey } from "@/lib/constants";
+import { CAMPUS_DEFAULTS_VERSION, LISTED_MODULE_KEYS, MODULES, MODULE_KEYS, isModuleKey, moduleFromLabel, type ModuleKey } from "@/lib/constants";
 import { env } from "@/lib/env";
 import { esc, sendEmail } from "@/lib/mail";
 import { allRecipients, remindPending } from "@/lib/reminders";
@@ -47,7 +47,7 @@ export async function saveSettings(input: z.input<typeof settingsSchema>): Promi
     return { ok: false, error: "Keep at least one academic year (format 2026-27), one semester and one campus, and check the deadline dates." };
   }
   const previous = await getSettings();
-  await collections.settings().updateOne({ _id: "global" }, { $set: parsed.data }, { upsert: true });
+  await collections.settings().updateOne({ _id: "global" }, { $set: { ...parsed.data, campus_defaults_v: CAMPUS_DEFAULTS_VERSION } }, { upsert: true });
 
   // Tell everyone when a module opens or its deadline moves.
   for (const key of MODULE_KEYS) {

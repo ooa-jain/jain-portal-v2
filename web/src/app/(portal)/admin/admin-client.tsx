@@ -868,7 +868,7 @@ export function SettingsAdmin({ settings }: { settings: GlobalSettings }) {
       <Card>
         <CardHeader>
           <CardTitle>Campuses</CardTitle>
-          <CardDescription>The Campus list on the readiness and closure forms. List each Bengaluru campus on its own.</CardDescription>
+          <CardDescription>The Campus list on the readiness and closure forms. Write a location as "City – Location" (e.g. "Bengaluru – Yelahanka"): the form asks for the city first, then its locations, with "Other" to type one.</CardDescription>
         </CardHeader>
         <CardContent>
           <ul className="flex flex-wrap gap-1.5">

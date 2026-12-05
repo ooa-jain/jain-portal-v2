@@ -15,12 +15,14 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { Field, Input, Select, Textarea } from "@/components/ui/input";
 import { Notice } from "@/components/ui/page";
+import { CampusPicker } from "@/components/campus-picker";
 import {
   HOD_CLOSURE_SECTIONS,
   HOD_SECTIONS,
   MID_SEM_ITEM_ID,
   FREE_EDIT_LIMIT,
   MODULES,
+  splitCampus,
   type FormModuleKey as ModuleKey,
 } from "@/lib/constants";
 import type { Checklist, FacultySubmission, Report, Submission } from "@/lib/types";
@@ -104,9 +106,12 @@ export function SubmissionWizard(props: WizardProps) {
     () => (identity.semester && !semesterChoices.includes(identity.semester) ? [identity.semester, ...semesterChoices] : semesterChoices),
     [semesterChoices, identity.semester],
   );
+  // A stored campus the list no longer has (e.g. "Bangalore") stays selectable; a typed
+  // "Other" location is not added, so it does not appear in the location list.
+  const storedCampus = submission?.identity.campus ?? "";
   const campusOptions = useMemo(
-    () => (identity.campus && !campuses.includes(identity.campus) ? [identity.campus, ...campuses] : campuses),
-    [campuses, identity.campus],
+    () => (storedCampus && !campuses.some((c) => splitCampus(c).city === splitCampus(storedCampus).city) ? [storedCampus, ...campuses] : campuses),
+    [campuses, storedCampus],
   );
 
   const setField = (key: keyof IdentityFields, value: string) => {
@@ -116,7 +121,7 @@ export function SubmissionWizard(props: WizardProps) {
   };
 
   const missingDetails = [
-    !identity.campus && "campus",
+    (!splitCampus(identity.campus).city || /–\s*$/.test(identity.campus)) && "campus",
     !identity.dept && "department",
     !identity.hodName && "HOD name",
     !identity.hodEmail && "HOD email",
@@ -301,12 +306,7 @@ export function SubmissionWizard(props: WizardProps) {
           <CardContent>
             <fieldset disabled={!canEdit} className="grid gap-5 sm:grid-cols-2">
               <Field label="Campus" required>
-                <Select value={identity.campus} onChange={(e) => setField("campus", e.target.value)}>
-                  <option value="">Select campus</option>
-                  {campusOptions.map((c) => (
-                    <option key={c}>{c}</option>
-                  ))}
-                </Select>
+                <CampusPicker value={identity.campus} options={campusOptions} onChange={(v) => setField("campus", v)} />
               </Field>
               <Field label="Department" required>
                 <Select value={identity.dept} disabled={!isAdmin && Boolean(defaults.department)} onChange={(e) => setField("dept", e.target.value)}>
