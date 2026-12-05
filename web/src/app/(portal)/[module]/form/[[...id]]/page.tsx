@@ -4,6 +4,7 @@ import { requireFormModule } from "@/lib/access";
 import { canEditSubmission, canViewSubmission, getSubmission, listFacultySubmissions } from "@/lib/data";
 import { FREE_EDIT_LIMIT } from "@/lib/constants";
 import { env } from "@/lib/env";
+import { getFacultyRoster } from "@/lib/faculty-roster";
 import { SubmissionWizard } from "@/components/submission-wizard";
 import { semesterChoices } from "@/lib/semester";
 import { getDepartmentNames } from "@/lib/departments";
@@ -33,6 +34,10 @@ export default async function FormPage({ params, searchParams }: PageProps<"/[mo
     redirect(`/${module}`);
   }
   const faculty = submission ? await listFacultySubmissions(submission._id) : [];
+  // The department's faculty, so the HoD can tick who gets the link.
+  const directory = submission && !user.isAdmin
+    ? (await getFacultyRoster(submission.identity.dept, submission.identity.semester)).map((f) => ({ email: f.email, name: f.name, filledBefore: f.filledBefore }))
+    : [];
 
   const owns = submission ? canEditSubmission(user, submission) : true;
   let lockReason: "deadline" | "edit-limit" | null = null;
@@ -53,6 +58,7 @@ export default async function FormPage({ params, searchParams }: PageProps<"/[mo
       module={module}
       submission={submission}
       faculty={faculty}
+      directory={directory}
       canEdit={owns && lockReason === null}
       lockReason={lockReason}
       isAdmin={user.isAdmin}

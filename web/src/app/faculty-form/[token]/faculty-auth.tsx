@@ -3,10 +3,10 @@
 import { useState, useTransition } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { KeyRound, Loader2, MailCheck } from "lucide-react";
+import { KeyRound, Loader2 } from "lucide-react";
 import { SignInPage } from "@/components/ui/sign-in";
 import { signInWithPassword } from "@/app/actions/auth";
-import { completeFacultySignup, registerFacultyWithoutCode, startFacultySignup } from "@/app/actions/faculty-signup";
+import { registerFaculty } from "@/app/actions/faculty-signup";
 import { cn } from "@/lib/utils";
 
 const fieldBox =
@@ -18,30 +18,23 @@ const primaryButton =
 /**
  * A shared checklist link, opened signed out: the same sign-in page as HODs,
  * saying who shared which checklist, with first-time Register and Log in.
- * With email set up, registration proves the address with an emailed code.
+ * Registering needs only a name, any email address and a new password.
  */
 export function FacultyAuth({
   token,
   dept,
   hodName,
   checklistName,
-  domain,
-  verifyEmail,
 }: {
   token: string;
   dept: string;
   hodName: string;
   checklistName: string;
-  domain: string;
-  /** Email a code to prove the address (when the server can send email). */
-  verifyEmail: boolean;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"register" | "login">("register");
-  const [step, setStep] = useState<"details" | "code">("details");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
-  const [code, setCode] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
@@ -68,34 +61,12 @@ export function FacultyAuth({
     });
   }
 
-  function sendCode(event: React.FormEvent) {
-    event.preventDefault();
-    setError("");
-    startTransition(async () => {
-      const result = await startFacultySignup(token, name, email);
-      if (!result.ok) return void setError(result.error);
-      setStep("code");
-    });
-  }
-
-  function registerWithCode(event: React.FormEvent) {
-    event.preventDefault();
-    setError("");
-    if (password !== confirm) return void setError("The two passwords do not match.");
-    startTransition(async () => {
-      const result = await completeFacultySignup(token, email, code, password);
-      if (!result.ok) return void setError(result.error);
-      router.replace(next);
-      router.refresh();
-    });
-  }
-
   function registerDirect(event: React.FormEvent) {
     event.preventDefault();
     setError("");
     if (password !== confirm) return void setError("The two passwords do not match.");
     startTransition(async () => {
-      const result = await registerFacultyWithoutCode(token, name, email, password);
+      const result = await registerFaculty(token, name, email, password);
       if (!result.ok) return void setError(result.error);
       router.replace(result.redirectTo);
       router.refresh();
@@ -141,14 +112,14 @@ export function FacultyAuth({
   );
   const emailField = (
     <div>
-      <label htmlFor="reg-email" className={fieldLabel}>University email</label>
-      <input id="reg-email" type="email" required autoComplete="email" placeholder={`you@${domain}`} value={email} onChange={(e) => setEmail(e.target.value)} className={fieldBox} />
+      <label htmlFor="reg-email" className={fieldLabel}>Email</label>
+      <input id="reg-email" type="email" required autoComplete="email" placeholder="you@example.com" value={email} onChange={(e) => setEmail(e.target.value)} className={fieldBox} />
     </div>
   );
   const passwordFields = (
     <div className="grid gap-[clamp(12px,2.2vh,20px)] sm:grid-cols-2">
       <div>
-        <label htmlFor="reg-password" className={fieldLabel}>Password</label>
+        <label htmlFor="reg-password" className={fieldLabel}>New password</label>
         <input id="reg-password" type="password" required autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} className={fieldBox} />
       </div>
       <div>
@@ -165,40 +136,13 @@ export function FacultyAuth({
   );
   const passwordHint = <p className="text-center text-[12.5px] text-muted-foreground">Password: at least 8 characters, with letters and numbers.</p>;
 
-  const registerForm = !verifyEmail ? (
-    // The server cannot send email: register with name, university email and password.
+  const registerForm = (
     <form className="space-y-[clamp(12px,2.2vh,20px)]" onSubmit={registerDirect} noValidate>
       {nameField}
       {emailField}
       {passwordFields}
       {errorBox}
       {registerButton(!name || !email || !password)}
-      {passwordHint}
-    </form>
-  ) : step === "details" ? (
-    <form className="space-y-[clamp(12px,2.2vh,20px)]" onSubmit={sendCode} noValidate>
-      {nameField}
-      {emailField}
-      {errorBox}
-      <button type="submit" disabled={pending || !name || !email} className={primaryButton}>
-        {pending ? <Loader2 className="h-4 w-4 animate-spin" /> : <MailCheck className="h-4 w-4" />}
-        Email me a code
-      </button>
-      <p className="text-center text-[12.5px] text-muted-foreground">We send a 6-digit code to prove the address is yours.</p>
-    </form>
-  ) : (
-    <form className="space-y-[clamp(12px,2.2vh,20px)]" onSubmit={registerWithCode} noValidate>
-      <p className="text-[13.5px] text-foreground">
-        We emailed a code to <strong>{email}</strong>.{" "}
-        <button type="button" className="font-semibold text-link hover:underline" onClick={() => setStep("details")}>Change</button>
-      </p>
-      <div>
-        <label htmlFor="reg-code" className={fieldLabel}>Code</label>
-        <input id="reg-code" required inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} className={cn(fieldBox, "tracking-[0.3em]")} />
-      </div>
-      {passwordFields}
-      {errorBox}
-      {registerButton(code.length !== 6 || !password)}
       {passwordHint}
     </form>
   );
@@ -215,10 +159,10 @@ export function FacultyAuth({
         <>
           <strong className="font-semibold text-foreground">{hodName || "Your HOD"}</strong>, Head of{" "}
           <strong className="font-semibold text-foreground">{dept}</strong>, has shared the {checklistName} with you.{" "}
-          {mode === "register" ? "Register once with your university email, then fill it." : "Log in to fill it."}
+          {mode === "register" ? "Register once with your name, email and a new password, then fill it." : "Log in to fill it."}
         </>
       }
-      emailPlaceholder={`name@${domain}`}
+      emailPlaceholder="Your email"
       heroImageSrc="/login/campus-poster.jpg"
       heroVideoSrc="/login/campus.mp4"
       heroOverlay={<Image src="/brand/jain-logo-light.png" alt="" width={900} height={223} className="h-11 w-auto drop-shadow-[0_2px_10px_rgba(0,0,0,.35)]" />}

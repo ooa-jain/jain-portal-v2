@@ -124,6 +124,9 @@ export function normalizeSubmission(doc: Document): Submission {
     share_token: str(doc.share_token),
     edit_count: typeof doc.edit_count === "number" ? doc.edit_count : 0,
     edit_request: normalizeEditRequest(doc.edit_request),
+    link_sent: Array.isArray(doc.link_sent)
+      ? doc.link_sent.map((x: Document) => ({ email: str(x?.email).toLowerCase(), at: str(x?.at) })).filter((x: { email: string }) => x.email)
+      : [],
   };
 }
 

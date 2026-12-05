@@ -31,6 +31,8 @@ export type CurrentUser = {
   isDepartment: boolean;
   /** Where mail for this account goes: the email itself, or a department's HoD email. */
   contactEmail: string;
+  /** A department login that has not yet given its HoD name and university email (asked at first sign-in). */
+  needsProfile: boolean;
 };
 
 /** Admin = listed in ADMIN_EMAILS, listed in settings.admin_emails, or flagged on the user document. */
@@ -82,6 +84,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     isDemo: doc.is_demo === true,
     isDepartment: doc.kind === "department",
     contactEmail: str(doc.contact_email).toLowerCase() || (session.email.includes("@") ? session.email : ""),
+    needsProfile: doc.kind === "department" && !doc.profile_completed_at && !session.impersonator,
   };
 });
 

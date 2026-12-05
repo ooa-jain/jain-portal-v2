@@ -1,3 +1,4 @@
+import { redirect } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { collections } from "@/lib/db";
 import { getSettings, listNotifications, toObjectId } from "@/lib/data";
@@ -7,6 +8,8 @@ import { AppShell, type NavGroup } from "@/components/app-shell";
 
 export default async function PortalLayout({ children }: LayoutProps<"/">) {
   const user = await requireUser();
+  // A department's first sign-in: the HoD's name and university email come first.
+  if (user.needsProfile) redirect("/welcome");
   const [settings, notifications] = await Promise.all([getSettings(), listNotifications(10)]);
 
   // The Office of Academic Affairs reviews readiness and closure (Administration → Submissions);
@@ -58,6 +61,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
     : {
         title: "Reports",
         items: [
+          { href: "/faculty", label: "My Faculty", icon: "faculty", hidden: user.isAdmin },
           { href: "/analytics", label: "Analysis", icon: "analytics" },
           { href: "/analysis", label: "Faculty Responses", icon: "analysis", badge: awaitingReview },
           { href: "/iea-analysis", label: "IEA Analysis", icon: "ieaAnalysis", hidden: true },

@@ -25,8 +25,8 @@ import {
   splitCampus,
   type FormModuleKey as ModuleKey,
 } from "@/lib/constants";
-import type { Checklist, FacultySubmission, Report, Submission } from "@/lib/types";
-import { cn } from "@/lib/utils";
+import type { Checklist, FacultyContact, FacultySubmission, Report, Submission } from "@/lib/types";
+import { cn, formatDate } from "@/lib/utils";
 import { acYearOf, semesterLabel } from "@/lib/semester";
 
 type IdentityFields = {
@@ -50,6 +50,7 @@ export type WizardProps = {
   semesterChoices: string[];
   /** Campus names from Settings. */
   campuses: string[];
+  directory?: FacultyContact[];
   defaults: { name: string; email: string; department: string };
   mailEnabled: boolean;
   initialStep?: number;
@@ -71,7 +72,7 @@ function today() {
 }
 
 export function SubmissionWizard(props: WizardProps) {
-  const { module, submission, faculty, canEdit, semesterChoices, campuses, departments, defaults, mailEnabled, initialStep = 0, lockReason = null, isAdmin = false } = props;
+  const { module, submission, faculty, directory = [], canEdit, semesterChoices, campuses, departments, defaults, mailEnabled, initialStep = 0, lockReason = null, isAdmin = false } = props;
   const router = useRouter();
   const meta = MODULES[module];
   const steps = [
@@ -433,6 +434,8 @@ export function SubmissionWizard(props: WizardProps) {
           submissionId={id}
           shareToken={shareToken}
           faculty={faculty}
+          directory={directory}
+          linkSent={submission?.link_sent ?? []}
           canEdit={canEdit}
           mailEnabled={mailEnabled}
           module={module}
@@ -471,6 +474,8 @@ function FacultyStep({
   submissionId,
   shareToken,
   faculty,
+  directory,
+  linkSent,
   canEdit,
   mailEnabled,
   module,
@@ -478,6 +483,8 @@ function FacultyStep({
   submissionId: string;
   shareToken: string;
   faculty: FacultySubmission[];
+  directory: FacultyContact[];
+  linkSent: { email: string; at: string }[];
   canEdit: boolean;
   mailEnabled: boolean;
   module: ModuleKey;
@@ -488,6 +495,19 @@ function FacultyStep({
   const [refreshing, startRefresh] = useTransition();
   const link = shareToken && typeof window !== "undefined" ? `${window.location.origin}/faculty-form/${shareToken}` : "";
   const pendingCount = faculty.filter((f) => f.hod_review_status === "pending").length;
+  const answered = new Set(faculty.map((f) => f.faculty_email.toLowerCase()));
+  const [sentAt, setSentAt] = useState(() => new Map(linkSent.map((x) => [x.email, x.at])));
+  // Ticked to start with: everyone who has not answered this link and has not been sent it yet.
+  const [picked, setPicked] = useState<Set<string>>(
+    () => new Set(directory.filter((d) => !answered.has(d.email) && !sentAt.has(d.email)).map((d) => d.email)),
+  );
+  const toggle = (email: string) =>
+    setPicked((prev) => {
+      const next = new Set(prev);
+      if (next.has(email)) next.delete(email);
+      else next.add(email);
+      return next;
+    });
 
   async function copy() {
     try {
@@ -499,16 +519,22 @@ function FacultyStep({
   }
 
   function send() {
-    const recipients = emails
+    const typed = emails
       .split(/[\s,;]+/)
-      .map((e) => e.trim())
-      .filter(Boolean)
-      .map((email) => ({ name: "", email }));
-    if (recipients.length === 0) return void toast.error("Enter at least one email address.");
+      .map((e) => e.trim().toLowerCase())
+      .filter(Boolean);
+    const names = new Map(directory.map((d) => [d.email, d.name]));
+    const recipients = [...new Set([...picked, ...typed])].map((email) => ({ name: names.get(email) ?? "", email }));
+    if (recipients.length === 0) return void toast.error("Tick faculty in the list or type an email address.");
     startSending(async () => {
       const result = await sendFacultyLink(submissionId, recipients);
       if (!result.ok) return void toast.error(result.error);
-      if (result.sent.length > 0) toast.success(`Link sent to ${result.sent.length} faculty.`);
+      if (result.sent.length > 0) {
+        toast.success(`Link emailed to ${result.sent.length} faculty.`);
+        const now = new Date().toISOString();
+        setSentAt((prev) => new Map([...prev, ...result.sent.map((e) => [e, now] as [string, string])]));
+        setPicked(new Set());
+      }
       if (result.failed.length > 0) toast.error(`Could not send to: ${result.failed.join(", ")}`);
       if (result.failed.length === 0) setEmails("");
     });
@@ -520,8 +546,8 @@ function FacultyStep({
         <CardHeader>
           <CardTitle>Faculty checklist link</CardTitle>
           <CardDescription>
-            Share this link with your faculty. The first time, each faculty member registers with their university email
-            and a password; then they fill the {module === "closure" ? "closure" : "readiness"} checklist for their courses.
+            Tick your faculty below and email them the link, or copy it. The first time, each faculty member registers with
+            their name, any email and a new password; then they fill the {module === "closure" ? "closure" : "readiness"} checklist for their courses.
           </CardDescription>
         </CardHeader>
         <CardContent className="flex flex-col gap-4">
@@ -533,23 +559,58 @@ function FacultyStep({
             </Button>
           </div>
           {canEdit && mailEnabled && (
-            <div className="flex flex-col gap-2 border-t pt-4">
+            <div className="flex flex-col gap-3 border-t pt-4">
+              {directory.length > 0 && (
+                <div className="flex flex-col gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-sm font-medium">Your faculty ({directory.length})</span>
+                    <span className="flex gap-1">
+                      <Button type="button" variant="ghost" size="sm"
+                        onClick={() => setPicked(new Set(directory.filter((d) => !answered.has(d.email)).map((d) => d.email)))}>
+                        Select all not answered
+                      </Button>
+                      <Button type="button" variant="ghost" size="sm" onClick={() => setPicked(new Set())}>Clear</Button>
+                    </span>
+                  </div>
+                  <ul className="max-h-72 divide-y overflow-y-auto rounded-md border" aria-label="Faculty to send the link to">
+                    {directory.map((d) => (
+                      <li key={d.email}>
+                        <label className="flex cursor-pointer items-center gap-3 px-3 py-2 hover:bg-secondary/60">
+                          <input type="checkbox" className="size-4 accent-primary" checked={picked.has(d.email)} onChange={() => toggle(d.email)} aria-label={`Send to ${d.name}`} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm font-medium">{d.name}</span>
+                            <span className="block truncate text-[12px] text-muted-foreground">{d.email}</span>
+                          </span>
+                          {answered.has(d.email) ? (
+                            <Badge variant="success">Answered</Badge>
+                          ) : sentAt.has(d.email) ? (
+                            <Badge variant="muted">Sent {formatDate(sentAt.get(d.email) ?? "")}</Badge>
+                          ) : d.filledBefore ? (
+                            <Badge variant="outline">Filled before</Badge>
+                          ) : null}
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
               <label htmlFor="faculty-emails" className="text-sm font-medium">
-                Email the link
+                {directory.length > 0 ? "Other faculty (new to the portal)" : "Email the link"}
               </label>
               <Textarea
                 id="faculty-emails"
                 rows={2}
                 className="min-h-10"
-                placeholder="Faculty email addresses, separated by commas or new lines"
+                placeholder="Email addresses, separated by commas or new lines"
                 value={emails}
                 onChange={(e) => setEmails(e.target.value)}
               />
-              <div>
-                <Button variant="secondary" size="sm" onClick={send} disabled={sending}>
+              <div className="flex flex-wrap items-center gap-3">
+                <Button onClick={send} disabled={sending}>
                   {sending ? <Loader2 className="animate-spin" /> : <Mail />}
-                  Send link
+                  {picked.size > 0 ? `Email link to ${picked.size} selected${emails.trim() ? " + typed" : ""}` : "Email link"}
                 </Button>
+                <span className="text-[12.5px] text-muted-foreground">Each one gets an email saying you have sent them the checklist link.</span>
               </div>
             </div>
           )}

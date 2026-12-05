@@ -48,7 +48,7 @@ export function SignInCard({ domain, next = "" }: { domain: string; next?: strin
           Welcome to <span className="font-semibold">Jain OOA Portal</span>
         </span>
       }
-      description="Departments sign in with the username and password issued by the Office of Academic Affairs (e.g. BNG_sos_btg). Faculty and staff use their university email."
+      description="Departments sign in with the username and password issued by the Office of Academic Affairs (e.g. BNG_sos_btg). Faculty use the email they registered with."
       emailPlaceholder={`BNG_sos_btg or name@${domain}`}
       heroImageSrc="/login/campus-poster.jpg"
       heroVideoSrc="/login/campus.mp4"

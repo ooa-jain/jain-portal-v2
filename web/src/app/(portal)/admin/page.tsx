@@ -5,7 +5,7 @@ import { collections } from "@/lib/db";
 import { getSettings, listFormSubmissions } from "@/lib/data";
 import { listActivity, listDepartments } from "@/lib/departments";
 import { LISTED_MODULE_KEYS, MODULES } from "@/lib/constants";
-import { currentAcademicYear, semesterChoices, semesterLabel } from "@/lib/semester";
+import { currentSemester, semesterChoices, semesterLabel } from "@/lib/semester";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardHeader, CardTitle } from "@/components/ui/card";
@@ -24,11 +24,6 @@ const STAGES = [
   { key: "closureFaculty", label: "Closure faculty responses" },
 ] as const;
 type StageKey = (typeof STAGES)[number]["key"];
-
-/** The semester running today: July–December is Odd, January–June is Even. */
-function currentSemester(now = new Date()) {
-  return `${now.getMonth() >= 6 ? "Odd" : "Even"} ${currentAcademicYear(now)}`;
-}
 
 function Bar({ value, total }: { value: number; total: number }) {
   const pct = total ? Math.round((value / total) * 100) : 0;

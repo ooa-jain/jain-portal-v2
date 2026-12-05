@@ -14,6 +14,7 @@ import {
 import { MODULES, facultySectionsFor } from "@/lib/constants";
 import { env } from "@/lib/env";
 import { publicBaseUrl } from "@/lib/base-url";
+import { logActivity } from "@/lib/departments";
 import { esc, sendEmail } from "@/lib/mail";
 import type { ActionResult } from "@/lib/types";
 import { nowStamp } from "@/lib/utils";
@@ -245,20 +246,31 @@ export async function sendFacultyLink(
 
   const url = `${await publicBaseUrl()}/faculty-form/${sub.share_token}`;
   const label = MODULES[sub.form_type].label;
+  const hod = sub.identity.hodName || "Your HoD";
   const sent: string[] = [];
   const failed: string[] = [];
   for (const recipient of parsed.data) {
     const ok = await sendEmail(
       recipient.email,
-      `Faculty ${label} checklist — ${sub.identity.dept} (${sub.identity.semester})`,
+      `${hod} has sent you the faculty ${label} checklist link — ${sub.identity.dept}`,
       `<p>Dear ${esc(recipient.name || "Faculty")},</p>
-       <p><strong>${esc(sub.identity.hodName)}</strong>, Head of <strong>${esc(sub.identity.dept)}</strong>, has asked you to fill the faculty
-       ${esc(label)} checklist for <strong>${esc(sub.identity.semester)}</strong>${sub.identity.hodDeadline ? ` by <strong>${esc(sub.identity.hodDeadline)}</strong>` : ""}.</p>
-       <p>The first time, register with your university email and a password; after that, sign in with them.</p>
+       <p><strong>${esc(hod)}</strong>, Head of <strong>${esc(sub.identity.dept)}</strong>, has sent you the link to the faculty
+       ${esc(label)} checklist for <strong>${esc(sub.identity.semester)}</strong>${sub.identity.hodDeadline ? `. Please fill it by <strong>${esc(sub.identity.hodDeadline)}</strong>` : ""}.</p>
+       <p>The first time, register with your name, your email and a new password; after that, log in with them.</p>
        <p><a href="${url}" style="display:inline-block;background:#0e2a5c;color:#fff;text-decoration:none;padding:12px 24px;border-radius:8px;font-weight:700">Open checklist</a></p>
        <p style="font-size:12px;color:#5b6785;word-break:break-all">${url}</p>`,
     );
     (ok ? sent : failed).push(recipient.email);
+  }
+  if (sent.length) {
+    const at = nowStamp();
+    const oid = toObjectId(sub._id);
+    if (oid) {
+      // Keep one entry per address: the latest send.
+      await collections.submissions().updateOne({ _id: oid }, { $pull: { link_sent: { email: { $in: sent } } } } as never);
+      await collections.submissions().updateOne({ _id: oid }, { $push: { link_sent: { $each: sent.map((email) => ({ email, at })) } } } as never);
+    }
+    await logActivity(user.email, "faculty.link_sent", `${sub.identity.dept}: ${sent.length} faculty`);
   }
   return { ok: true, sent, failed };
 }

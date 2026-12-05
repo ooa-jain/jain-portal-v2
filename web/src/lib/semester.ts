@@ -58,3 +58,8 @@ export function semesterChoices(enabledYears: string[], enabledTerms: string[], 
   if (keep && !options.includes(keep)) options.unshift(keep);
   return options;
 }
+
+/** The semester running today: July–December is Odd, January–June is Even. */
+export function currentSemester(now = new Date()): string {
+  return `${now.getMonth() >= 6 ? "Odd" : "Even"} ${currentAcademicYear(now)}`;
+}

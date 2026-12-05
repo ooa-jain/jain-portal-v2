@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { getSubmissionByToken } from "@/lib/data";
 import { facultyPrefills } from "@/lib/faculty-prefill";
+import { markChecklistOpened } from "@/lib/faculty-roster";
 import { Notice } from "@/components/ui/page";
 import { FacultyChecklistView } from "@/app/faculty-form/[token]/view";
 
@@ -31,6 +32,7 @@ export default async function SignedInChecklistPage({ params }: PageProps<"/chec
       </Notice>
     );
   }
+  if (user.isFaculty) await markChecklistOpened(user.email, parent._id);
   const prefills = await facultyPrefills(user.email, parent);
   return (
     <div className={parent.form_type === "closure" ? "w-full" : "mx-auto w-full max-w-3xl"}>

@@ -8,7 +8,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { Popover } from "radix-ui";
 import {
   BarChart3, Bell, BellRing, FolderOpen, LineChart, ClipboardCheck, FileCheck2, Home, Inbox, Lightbulb, ListChecks, Loader2, LogOut, UserRound,
-  Building2, History, PieChart, Settings, ShieldCheck, Users, type LucideIcon,
+  Building2, GraduationCap, History, PieChart, Settings, ShieldCheck, Users, type LucideIcon,
 } from "lucide-react";
 import { signOut } from "@/app/actions/auth";
 import { stopImpersonating } from "@/app/actions/admin";
@@ -21,6 +21,7 @@ const ICONS: Record<string, LucideIcon> = {
   dashboard: Home, readiness: ClipboardCheck, closure: FileCheck2, iea: Lightbulb, analysis: BarChart3,
   ieaAnalysis: PieChart, admin: ShieldCheck, submissions: ListChecks, users: Users, requests: Inbox,
   notifications: BellRing, settings: Settings, documents: FolderOpen, departments: Building2, activity: History, analytics: LineChart, profile: UserRound,
+  faculty: GraduationCap,
 };
 
 /** `hidden` items are left out of the menu but still name the tab when their page is open. */

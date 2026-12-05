@@ -35,7 +35,12 @@ export type Submission = {
   edit_count: number;
   edit_request: EditRequest | null;
   faculty_submission_count?: number;
+  /** Who the HoD has emailed the faculty link to, and when. */
+  link_sent: { email: string; at: string }[];
 };
+
+/** A faculty member the HoD can send a checklist link to. */
+export type FacultyContact = { email: string; name: string; filledBefore: boolean };
 
 export type FacultySubmission = {
   _id: string;

@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
+import type { Document } from "mongodb";
 import { collections } from "@/lib/db";
 import { getCurrentUser, isAdminEmail, isAllowedEmail, verifyFirebaseToken } from "@/lib/auth";
 import { destroySession } from "@/lib/session";
@@ -138,5 +139,47 @@ export async function changePassword(currentPassword: string, newPassword: strin
     { email: user.email },
     { $set: { password: await hashPassword(newPassword), password_changed_at: nowStamp(), failed_logins: 0, lock_until: null } },
   );
+  return { ok: true };
+}
+
+/**
+ * A department's first sign-in: the HoD's full name and university email,
+ * and optionally a new password. Until this is done the portal shows only
+ * this step.
+ */
+export async function completeDepartmentProfile(input: { hodName: string; email: string; newPassword?: string }): Promise<ActionResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, error: "Your session has expired. Please sign in again." };
+  if (!user.isDepartment || user.impersonatedBy) return { ok: false, error: "Only a department login completes this step." };
+
+  const hodName = str(input.hodName).trim().replace(/\s+/g, " ");
+  if (hodName.length < 3 || hodName.length > 120) return { ok: false, error: "Enter the HoD's full name." };
+  const email = str(input.email).trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 200) return { ok: false, error: "Enter a valid email address." };
+  if (!email.endsWith(`@${env.allowedDomain}`)) return { ok: false, error: `Use the HoD's Jain University email (ending @${env.allowedDomain}).` };
+  const newPassword = str(input.newPassword);
+  if (newPassword) {
+    const problem = passwordProblem(newPassword);
+    if (problem) return { ok: false, error: problem };
+  }
+
+  const now = nowStamp();
+  await collections.users().updateOne(
+    { email: user.email },
+    {
+      $set: {
+        name: hodName,
+        contact_email: email,
+        profile_completed_at: now,
+        ...(newPassword ? { password: await hashPassword(newPassword), password_changed_at: now } : {}),
+      },
+    },
+  );
+  await collections.departments().updateOne(
+    { _id: user.email as unknown as Document["_id"] },
+    { $set: { hod_name: hodName, hod_email: email, updated_at: now }, $unset: newPassword ? { issued_password: "" } : {} },
+  );
+  await logActivity(user.email, "department.profile", `${hodName} <${email}>${newPassword ? ", password changed" : ""}`);
+  revalidatePath("/", "layout");
   return { ok: true };
 }

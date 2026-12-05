@@ -4,7 +4,6 @@ import { redirect } from "next/navigation";
 import { LinkIcon } from "lucide-react";
 import { getCurrentUser } from "@/lib/auth";
 import { getSubmissionByToken } from "@/lib/data";
-import { env } from "@/lib/env";
 import { MODULES } from "@/lib/constants";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { FacultyAuth } from "./faculty-auth";
@@ -50,8 +49,8 @@ export default async function FacultyFormPage({ params }: PageProps<"/faculty-fo
   }
 
   // Faculty register (first time) or log in on the same page design as HODs,
-  // then fill the checklist inside the portal. With email set up, a 6-digit
-  // code proves the address; without it, they register with email and password.
+  // then fill the checklist inside the portal. Registering takes a name, any
+  // email address and a new password.
   return (
     <main className="relative flex-1 bg-background text-foreground">
       <ThemeToggle className="absolute right-4 top-4 z-20 md:left-4 md:right-auto" />
@@ -60,8 +59,6 @@ export default async function FacultyFormPage({ params }: PageProps<"/faculty-fo
         dept={parent.identity.dept}
         hodName={parent.identity.hodName}
         checklistName={`Faculty ${MODULES[parent.form_type].short} Checklist`}
-        domain={env.allowedDomain}
-        verifyEmail={Boolean(env.mail)}
       />
     </main>
   );
