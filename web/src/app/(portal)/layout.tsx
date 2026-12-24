@@ -20,9 +20,12 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
       workspace.items.push({ href: MODULES[key].href, label: MODULES[key].label, icon: key });
     }
   }
-  // Innovation & Emerging Areas is not in the menu; it opens only from its address.
+  // Innovation & Emerging Areas is listed only for those who came in through the Office's IEA link.
   // Hidden items still name the tab when one of its pages is open.
-  if (!user.isFaculty && !user.isAdmin) {
+  // It is listed for those who came in through the Office's IEA link.
+  if (!user.isAdmin && user.ieaLink && moduleAccess(user, settings, "iea").open) {
+    workspace.items.push({ href: MODULES.iea.href, label: MODULES.iea.label, icon: "iea" });
+  } else if (!user.isFaculty && !user.isAdmin) {
     workspace.items.push({ href: MODULES.iea.href, label: MODULES.iea.label, icon: "iea", hidden: true });
   }
   // The latest academic year offered in forms, e.g. "2027-28" -> "2027–28".
@@ -80,7 +83,7 @@ export default async function PortalLayout({ children }: LayoutProps<"/">) {
         { href: "/admin", label: "Dashboard", icon: "admin" },
         { href: "/admin/departments", label: "Departments", icon: "departments" },
         { href: "/admin/submissions", label: "Submissions", icon: "submissions" },
-        { href: "/admin/iea", label: "IEA Submissions", icon: "iea", hidden: true },
+        { href: "/admin/iea", label: "IEA Submissions", icon: "iea" },
         { href: "/admin/users", label: "Users & Access", icon: "users" },
         { href: "/admin/requests", label: "Requests", icon: "requests", badge: accessPending + editPending },
         { href: "/admin/notifications", label: "Notifications", icon: "notifications" },

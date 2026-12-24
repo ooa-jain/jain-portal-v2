@@ -33,6 +33,8 @@ export type CurrentUser = {
   contactEmail: string;
   /** A department login that has not yet given its HoD name and university email (asked at first sign-in). */
   needsProfile: boolean;
+  /** Opened the Office's IEA link, so may fill Innovation & Emerging Areas. */
+  ieaLink: boolean;
 };
 
 /** Admin = listed in ADMIN_EMAILS, listed in settings.admin_emails, or flagged on the user document. */
@@ -85,6 +87,7 @@ export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
     isDepartment: doc.kind === "department",
     contactEmail: str(doc.contact_email).toLowerCase() || (session.email.includes("@") ? session.email : ""),
     needsProfile: doc.kind === "department" && !doc.profile_completed_at && !session.impersonator,
+    ieaLink: doc.iea_link_granted === true,
   };
 });
 

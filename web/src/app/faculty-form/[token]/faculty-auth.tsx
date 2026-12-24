@@ -7,6 +7,7 @@ import { KeyRound, Loader2 } from "lucide-react";
 import { SignInPage } from "@/components/ui/sign-in";
 import { signInWithPassword } from "@/app/actions/auth";
 import { registerFaculty } from "@/app/actions/faculty-signup";
+import { registerThroughIeaLink } from "@/app/actions/iea-link";
 import { cn } from "@/lib/utils";
 
 const fieldBox =
@@ -25,11 +26,14 @@ export function FacultyAuth({
   dept,
   hodName,
   checklistName,
+  ieaLink = false,
 }: {
   token: string;
   dept: string;
   hodName: string;
   checklistName: string;
+  /** The Office's IEA link instead of a HoD's checklist link. */
+  ieaLink?: boolean;
 }) {
   const router = useRouter();
   const [mode, setMode] = useState<"register" | "login">("register");
@@ -39,7 +43,7 @@ export function FacultyAuth({
   const [confirm, setConfirm] = useState("");
   const [error, setError] = useState("");
   const [pending, startTransition] = useTransition();
-  const next = `/checklists/${encodeURIComponent(token)}`;
+  const next = ieaLink ? `/iea-link/${encodeURIComponent(token)}` : `/checklists/${encodeURIComponent(token)}`;
 
   function switchTo(value: "register" | "login") {
     setMode(value);
@@ -66,7 +70,7 @@ export function FacultyAuth({
     setError("");
     if (password !== confirm) return void setError("The two passwords do not match.");
     startTransition(async () => {
-      const result = await registerFaculty(token, name, email, password);
+      const result = ieaLink ? await registerThroughIeaLink(token, name, email, password) : await registerFaculty(token, name, email, password);
       if (!result.ok) return void setError(result.error);
       router.replace(result.redirectTo);
       router.refresh();
@@ -151,12 +155,23 @@ export function FacultyAuth({
     <SignInPage
       logo={<Image src="/brand/jain-logo.png" alt="JAIN (Deemed-to-be University)" width={900} height={223} priority className="h-[clamp(32px,5.4vh,44px)] w-auto" />}
       title={
-        <span className="font-light tracking-tighter text-foreground">
-          Faculty <span className="font-semibold">{checklistName.replace(/^Faculty\s+/, "")}</span>
-        </span>
+        ieaLink ? (
+          <span className="font-light tracking-tighter text-foreground">
+            Innovation &amp; <span className="font-semibold">Emerging Areas</span>
+          </span>
+        ) : (
+          <span className="font-light tracking-tighter text-foreground">
+            Faculty <span className="font-semibold">{checklistName.replace(/^Faculty\s+/, "")}</span>
+          </span>
+        )
       }
       description={
-        <>
+        ieaLink ? (
+          <>
+            The <strong className="font-semibold text-foreground">Office of Academic Affairs</strong> has shared the IEA form with you.{" "}
+            {mode === "register" ? "Register once with your name, email and a new password, then fill it." : "Log in to fill it."}
+          </>
+        ) : <>
           <strong className="font-semibold text-foreground">{hodName || "Your HOD"}</strong>, Head of{" "}
           <strong className="font-semibold text-foreground">{dept}</strong>, has shared the {checklistName} with you.{" "}
           {mode === "register" ? "Register once with your name, email and a new password, then fill it." : "Log in to fill it."}
